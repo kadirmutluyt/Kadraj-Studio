@@ -2,7 +2,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from engine.alignment import assess, normalized, read_text, validate_text
+from engine.alignment import assess, normalized, read_text, validate_text, reference_matches, retry_invalid
 from engine.subtitles import validate_cues
 
 
@@ -13,6 +13,36 @@ def fixture(text, speed=1):
 
 
 class AlignmentTests(unittest.TestCase):
+    def test_asr_split_suffixes_are_not_missing_words(self):
+        raw = [dict(word=' Ronaldo’nun',start=0,end=.5,probability=.9),dict(word=' golü!',start=.5,end=.9,probability=.9)]
+        heard = [dict(text='Ronaldo',start=0,end=.3),dict(text="'nun",start=.3,end=.5),dict(text='golü',start=.5,end=.9)]
+        result = assess('Ronaldo’nun golü!',raw,heard,2)
+        self.assertEqual(result['status'],'ok')
+        self.assertEqual(result['coverage'],1)
+        self.assertEqual(result['extraSpeech'],[])
+        self.assertEqual(result['words'][0]['text'],'Ronaldo’nun')
+
+    def test_reference_match_does_not_accept_substring_inside_other_word(self):
+        self.assertEqual(reference_matches(['da'],[dict(text='idmanda')]),[])
+        self.assertEqual(reference_matches(['gol'],[dict(text='golcü')]),[])
+
+    def test_retry_uses_acoustic_result_and_keeps_original_on_failure(self):
+        raw,_ = fixture('Futbol biraz da böyle bir şey işte.')
+        broken=[dict(w) for w in raw]
+        broken[2]['end']=broken[2]['start']
+        calls=[]
+        def realign(a,b,text):
+            calls.append((a,b,text))
+            return raw
+        fixed,count=retry_invalid(broken,4,realign)
+        self.assertEqual(count,1)
+        self.assertEqual(fixed,raw)
+        self.assertEqual(len(calls),1)
+        for replacement in (broken,raw[:-1]):
+            unchanged,count=retry_invalid(broken,4,lambda *args:replacement)
+            self.assertEqual(unchanged,broken)
+            self.assertEqual(count,0)
+
     def test_turkish_names_punctuation_and_speeds(self):
         text = 'İlkay Gündoğan, Fenerbahçe’ye karşı oynuyor. Iğdır, Beşiktaş ve Çağlar Söyüncü!'
         for speed in (.65, 1, 1.6):

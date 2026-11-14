@@ -55,6 +55,74 @@ def normalized(text):
     return ''.join(c for c in text if c.isalnum())
 
 
+def reference_matches(source, recognized):
+    """Match full normalized words across ASR token boundaries (Ronaldo + 'nun).
+
+    Full boundaries on both sides prevent matching `da` inside `idmanda`.
+    Original output spelling and word boundaries are never changed.
+    """
+    def spans(values):
+        output, offset = [], 0
+        for index, text in enumerate(values):
+            token = normalized(text)
+            if token:
+                output.append((offset, offset+len(token), index, token))
+                offset += len(token)
+        return output
+    expected = spans(source)
+    heard = spans([w['text'] for w in recognized])
+    left = ''.join(t for _, _, _, t in expected)
+    right = ''.join(t for _, _, _, t in heard)
+    blocks = SequenceMatcher(None, left, right, autojunk=False).get_matching_blocks()
+    starts = {a for a, _, _, _ in heard}
+    ends = {b for _, b, _, _ in heard}
+    matches = []
+    for a, b, index, _ in expected:
+        block = next((v for v in blocks if v.a <= a and b <= v.a+v.size), None)
+        if block:
+            ra, rb = block.b + a - block.a, block.b + b - block.a
+            if ra in starts and rb in ends:
+                indices = [j for x, y, j, _ in heard if x < rb and y > ra]
+                matches.append((index, indices))
+    return matches
+
+
+def invalid_indices(words, duration):
+    invalid, cursor = [], 0.0
+    for i, word in enumerate(words):
+        a, b = number(word.get('start'), -1), number(word.get('end'), -1)
+        if a < cursor - .001 or a < 0 or b <= a or b > duration + .001:
+            invalid.append(i)
+        else:
+            cursor = b
+    return invalid
+
+
+def retry_invalid(words, duration, realign):
+    """Retry short acoustic windows. Never interpolate or accept a worse result."""
+    words = [dict(w) for w in words]
+    retried = 0
+    for _ in range(5):
+        bad = invalid_indices(words, duration)
+        if not bad:
+            break
+        index = bad[0]
+        start, stop = max(0, index-3), min(len(words), index+5)
+        a, b = number(words[start].get('start'), -1), number(words[stop-1].get('end'), -1)
+        if a < 0 or b <= a or b-a > 15 or b > duration:
+            break
+        part = words[start:stop]
+        replacement = realign(a, b, ''.join(w['word'] for w in part))
+        if compact(''.join(w['word'] for w in part)) != compact(''.join(w['word'] for w in replacement)):
+            break
+        candidate = words[:start] + replacement + words[stop:]
+        if len(invalid_indices(candidate, duration)) >= len(bad):
+            break
+        words = candidate
+        retried += 1
+    return words, retried
+
+
 def assess(text, aligned, recognized, duration, count=3):
     """Project aligner token pieces back to exact source words and audit them."""
     validate_text(text)
@@ -111,26 +179,22 @@ def assess(text, aligned, recognized, duration, count=3):
 
     # Sequence matching handles repeated words in order, rather than membership.
     expected = [(i, normalized(w)) for i, w in enumerate(source) if normalized(w)]
-    heard = [(w, normalized(w['text'])) for w in recognized if normalized(w['text'])]
-    matching = SequenceMatcher(None, [t for _, t in expected], [t for _, t in heard], autojunk=False)
+    heard = [w for w in recognized if normalized(w['text'])]
     confirmed, matched_heard = set(), set()
-    for block in matching.get_matching_blocks():
-        for delta in range(block.size):
-            index = expected[block.a + delta][0]
-            observed = heard[block.b + delta][0]
-            w = words[index]
-            a, b = number(observed.get('start'), -1), number(observed.get('end'), -1)
-            if w['start'] is not None and 0 <= a < b <= duration + .001:
-                if abs((a+b-w['start']-w['end'])/2) <= max(.8, w['end']-w['start']):
-                    confirmed.add(index)
-                    matched_heard.add(block.b + delta)
-                else:
-                    issue('time_disagreement', 'Bağımsız tanıma bu kelimeyi farklı zamanda buldu.', index)
+    for index, positions in reference_matches(source, heard):
+        w = words[index]
+        a, b = number(heard[positions[0]].get('start'), -1), number(heard[positions[-1]].get('end'), -1)
+        if w['start'] is not None and 0 <= a < b <= duration + .001:
+            if abs((a+b-w['start']-w['end'])/2) <= max(.8, w['end']-w['start']):
+                confirmed.add(index)
+                matched_heard.update(positions)
+            else:
+                issue('time_disagreement', 'Bağımsız tanıma bu kelimeyi farklı zamanda buldu.', index)
     for index, _ in expected:
         if index not in confirmed:
             issue('unconfirmed_word', 'Bağımsız tanıma doğrulayamadı: okunmamış kelime veya tanıma hatası olabilir.', index)
     coverage = len(confirmed)/max(1, len(expected))
-    extra = [w for j, (w, _) in enumerate(heard) if j not in matched_heard]
+    extra = [w for j, w in enumerate(heard) if j not in matched_heard]
     if coverage < .6:
         issue('transcript_mismatch', 'Metin ve konuşma yeterince uyuşmuyor (%60 altında doğrulama). Altyazı uygulanmadı.', fatal=True)
     if extra:
@@ -161,7 +225,7 @@ def align(path, text, model, cache, count, emit):
     os.environ['NUMBA_CACHE_DIR'] = str(Path(cache)/'numba')
     emit(0, 'Metin eşleştirme motoru yükleniyor')
     try:
-        from stable_whisper.alignment import align as forced_align
+        from stable_whisper.alignment import align as forced_align, align_words
     except ImportError as error:
         raise RuntimeError('Metin eşleştirme bağımlılıklarını requirements-alignment.txt ile kurun.') from error
     from faster_whisper import WhisperModel
@@ -179,6 +243,15 @@ def align(path, text, model, cache, count, emit):
                               verbose=None, vad=False, remove_instant_words=False,
                               progress_callback=progress)
     raw = [] if result is None else [w for seg in result.to_dict()['segments'] for w in seg.get('words', [])]
+    if invalid_indices(raw, meta['duration']):
+        emit(.7, 'Zamanlanamayan kelimeler kısa ses aralıklarında yeniden eşleştiriliyor')
+        def local_realign(start, end, text):
+            with redirect_stdout(sys.stderr):
+                refined = align_words(engine, audio, [dict(start=start, end=end, text=text)],
+                                      language='tr', normalize_text=False, regroup=False,
+                                      verbose=None, vad=False, suppress_silence=False)
+            return [w for seg in refined.to_dict()['segments'] for w in seg.get('words', [])]
+        raw, _ = retry_invalid(raw, meta['duration'], local_realign)
     emit(.72, 'Eşleşme bağımsız konuşma tanımasıyla kontrol ediliyor')
     segments, _ = engine.transcribe(audio, language='tr', word_timestamps=True, vad_filter=True, beam_size=5)
     recognized = []

@@ -40,11 +40,21 @@ TXT: UTF-8 (BOM isteğe bağlı) veya BOM içeren UTF-16. Belirsiz kodlamalar ta
 
 Kaynak kelimeler ile stable-ts token parçaları karakter aralıklarıyla eşlenir. Kütüphane metni eksiltmiş/değiştirmişse sonuç başarısızdır. Kaynak metin asla ASR çıktısıyla değiştirilmez. `repair_words` bu modda kullanılmaz: eksik zamanlar interpolasyonla doldurulmaz.
 
+Sıfır/geçersiz süreli kelimeler için en fazla beş kısa yerel akustik yeniden hizalama yapılır (`align_words`, en fazla 15 sn). Yeni sonuç yalnızca metni aynen koruyup geçersiz zaman sayısını azaltırsa kabul edilir. Zamanlar eşit bölünmez. Çözülemeyen kelimeler yine hata olarak raporlanır.
+
+Bağımsız ASR karşılaştırması `Ronaldo` + `'nun` gibi ayrı model tokenlarını kaynak metindeki `Ronaldo’nun` ile eşleyebilir. Karakter karşılaştırmasının her iki ucunda tam kelime sınırı aranır; `da` kelimesi `idmanda` içindeki alt diziyle doğrulanmaz. Tekrarlanan kelimelerde zaman uyumu kontrolü devam eder.
+
 Şu durumlar hata: eksik/sıfır/geçersiz/çakışan/video dışı zaman, metnin hizalamada kaybolması, bağımsız tanımayla zamansal olarak doğrulanan kelime oranının %60'ın altında olması veya tanımada eşleşmeyen konuşmanın %40'ı aşması. Hatalı sonuç bütün kaynak kelimeleri raporlar, fakat uygulanabilir `cues` ve `words` boş döner.
 
 Şu durumlar inceleme uyarısı: 40 ms altı kelime, `max(1.8 sn, medyan kelime süresi × 4)` üstü süre, akustik olasılığın 0.2 altında/eksik olması, bağımsız tanımanın doğrulayamadığı kelimeler ve ek/farklı konuşma. Karşılaştırma Türkçe İ/I kurallarını ve noktalama temizliğini yalnızca karşılaştırma anahtarında uygular; metin çıktısını değiştirmez. Tekrarlanan kelimeler sırayla eşlenir, zaman farkı da kontrol edilir.
 
 Bağımsız ASR de yanılabilir. Özellikle futbolcu isimleri, çok gürültülü tribün sesi, müzik, okumadaki tekrarlar veya konuşmayla farklılaşan metin uyarı/hata üretebilir. Görünen doğrulama oranı **kalibre edilmiş güven skoru değildir**. Atlanmış kelime ile ASR hatasını otomatik olarak kesin ayırdığımız iddia edilmez. Uyarı onayı zamanları düzeltmez; kullanıcı ilgili bölümü dinleyerek kararı verir. Düşük oranlı tamamen farklı metin engellenir; çok kısa metinlerde kontrol daha katı olabilir.
+
+## Oluşturmama sorununun düzeltmesi
+
+Kullanıcının 87 kelimelik gerçek örneğinde eski karşılaştırma ayrı ASR eklerini eksik kelime sayıyor, ayrıca tek sıfır süreli kelime tüm sonucu engelliyordu. Yerel önizleme sesinde hata yeniden üretildi. Kelime sınırı karşılaştırması ve kısa akustik yeniden hizalama sonrasında 87/87 kelime, 57 bağımsız doğrulama ve kullanılabilir altyazı blokları elde edildi (`needs_review`); kaynak yazım aynen korundu. SRT/ASS ve 1080×1920 sesli MP4 export ayrıca test edildi. Kullanıcı metni/video örneği Git'e eklenmez.
+
+Durum/hatalar artık sayfanın üstündeki görünür alanda, rapora erişim düğmesiyle gösterilir. Son motor denemesinin özeti `.cache/diagnostics/last-alignment.json` altında tutulur: model, kelime sayıları, durum ve hata kodları. Metin/video içeriği kaydedilmez; her deneme önceki kaydı değiştirir. 23 Python testi, 6 arayüz mantık testi ve gerçek ses/hız/yanlış metin/sessizlik regresyonları geçmiştir.
 
 ## Tekrarlanabilir testler
 
