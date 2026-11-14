@@ -30,7 +30,7 @@ function outputOf(value: unknown): TaskOutput {
     ...(typeof data.alreadyPresent === 'boolean' ? { alreadyPresent: data.alreadyPresent } : {}) };
 }
 function nameOf(r: Request): string {
-  const names: Record<string, string> = { import: 'Video içe aktarma', download: `Whisper ${text(r.model, 30)} modeli`, transcribe: 'Türkçe altyazı oluşturma', align: 'Metinle eşleştirme', export: `${text(r.kind, 8).toUpperCase()} dışa aktarma`, group: 'Altyazıları gruplama', read_text: 'TXT yükleme' };
+  const names: Record<string, string> = { effects_preview: 'Efekt önizlemesi', save_effects: 'Efekt preset kaydetme', load_effects: 'Efekt preset yükleme', import: 'Video içe aktarma', download: `Whisper ${text(r.model, 30)} modeli`, transcribe: 'Türkçe altyazı oluşturma', align: 'Metinle eşleştirme', export: `${text(r.kind, 8).toUpperCase()} dışa aktarma`, group: 'Altyazıları gruplama', read_text: 'TXT yükleme' };
   return names[r.action] ?? 'Medya işlemi';
 }
 function restore(storage: Storage | undefined, now: string): Snapshot {

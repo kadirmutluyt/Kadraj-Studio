@@ -10,12 +10,18 @@ import { tasks } from './tasks/runtime';
 import type { Request } from './tasks/store';
 import { TaskCenter, ActiveTask } from './tasks/TaskCenter';
 
+import { EffectStack } from './effects/EffectStack';
+import type { Effect } from './effects/model';
+
 import { Splitter } from './editor/Splitter';
 
 const time = (v: number) => `${Math.floor(v / 60).toString().padStart(2, '0')}:${(v % 60).toFixed(2).padStart(5, '0')}`;
 
 export default function App() {
-  const [tab, setTab] = useState<'media' | 'captions'>('media');
+  const [tab, setTab] = useState<'media' | 'captions' | 'effects'>('media');
+  const [effects, setEffects] = useState<Effect[]>([]);
+  const [effectPreview, setEffectPreview] = useState<{path:string;signature:string}>();
+  const restorePosition = useRef(0);
   const [leftWidth, setLeftWidth] = useState(270);
   const [rightWidth, setRightWidth] = useState(280);
   const [timelineHeight, setTimelineHeight] = useState(220);
@@ -78,7 +84,7 @@ export default function App() {
     const path = await open({ multiple: false, filters: [{ name: 'Video', extensions: ['mp4', 'mov', 'mkv'] }] });
     if (!path) return;
     const result = await task<Media>({ action: 'import', path });
-    if (result) { setMedia(result); setCues([]); setWords([]); setPosition(0); setAlignment(undefined); }
+    if (result) { setMedia(result); setEffectPreview(undefined); setSelectedId(undefined); setPlaying(false); setCues([]); setWords([]); setPosition(0); restorePosition.current=0; setAlignment(undefined); }
   }
   async function recognize() {
     if (!media) return;
@@ -116,7 +122,27 @@ export default function App() {
     if (!canExportAlignment(alignment, script)) { tasks.notify('warning','Metni yeniden eşleştirin; geçerli bir altyazı sonucu bulunmuyor.'); return; }
     const output = await save({ defaultPath: `kadraj.${kind}`, filters: [{ name: kind.toUpperCase(), extensions: [kind] }] });
     if (!output) return;
-    await task({ action: 'export', path: media.path, output, cues, settings: preset, kind });
+    await task({ action: 'export', path: media.path, output, cues, settings: preset, kind, effects });
+  }
+  const effectSignature = JSON.stringify([media?.path, preset.fit, effects]);
+  const effectsCurrent = effectPreview?.signature === effectSignature;
+  const previewPath = effectsCurrent ? effectPreview.path : media?.preview;
+  async function renderEffects() {
+    if (!media) return;
+    video.current?.pause();
+    const result = await task<{preview:string}>({action:'effects_preview',path:media.path,settings:preset,effects});
+    if(result) { restorePosition.current=position; setEffectPreview({path:result.preview,signature:effectSignature}); }
+  }
+  function changeEffects(next:Effect[]) { restorePosition.current=position; setEffects(next); }
+  async function saveEffects() {
+    const path=await save({defaultPath:'kadraj-effects.json',filters:[{name:'Effect preset',extensions:['json']}]});
+    if(path)await task({action:'save_effects',path,effects});
+  }
+  async function loadEffects() {
+    const path=await open({multiple:false,filters:[{name:'Effect preset',extensions:['json']}]});
+    if(!path)return;
+    const result=await task<{effects:Effect[]}>({action:'load_effects',path});
+    if(result)changeEffects(result.effects);
   }
   function seek(cue: Cue) { setSelectedId(cue.id); if (video.current) { video.current.currentTime = cue.start; setPosition(cue.start); } }
   const scale = width / 1080;
@@ -131,10 +157,10 @@ export default function App() {
       <section className="panel library"><nav className="library-tabs" aria-label="Araçlar">
         <button aria-pressed={tab === 'media'} onClick={() => setTab('media')}>Medya</button>
         <button aria-pressed={tab === 'captions'} onClick={() => setTab('captions')}>Altyazılar</button>
-        <button disabled title="Yakında">Efektler <small>Yakında</small></button>
+        <button aria-pressed={tab === 'effects'} onClick={() => setTab('effects')}>Efektler</button>
         <button disabled title="Yakında">Geçişler <small>Yakında</small></button>
       </nav><div className="panel-scroll">
-      {tab === 'media' ? <><h2><span>Medya kütüphanesi</span></h2>        <button disabled={busy || !isTauri()} className="primary" onClick={() => void safely(importVideo)}>＋ Video içe aktar</button>
+      {tab === 'effects' ? <EffectStack effects={effects} onChange={changeEffects} busy={busy || !isTauri()} onSave={() => void safely(saveEffects)} onLoad={() => void safely(loadEffects)} onPreview={() => void safely(renderEffects)} hasMedia={!!media} current={effectsCurrent}/> : tab === 'media' ? <><h2><span>Medya kütüphanesi</span></h2>        <button disabled={busy || !isTauri()} className="primary" onClick={() => void safely(importVideo)}>＋ Video içe aktar</button>
         <p className="hint">MP4, MOV veya MKV</p>
         {media && <div className="metadata"><strong title={media.path}>{media.path.split(/[\\/]/).pop()}</strong><p>{media.width} × {media.height} · {media.fps.toFixed(2)} FPS</p><p>{time(media.duration)}{!media.hasAudio && ' · Ses yok'}</p></div>}
 <button onClick={() => setTab('captions')}>Altyazı araçlarına geç →</button></> : <><h2><span>Altyazı oluştur</span></h2>        <fieldset disabled={busy || !isTauri()}><label>Türkçe konuşma modeli<select value={model} onChange={e => setModel(e.target.value)}><option value="tiny">Tiny · hızlı deneme</option><option value="base">Base · dengeli</option><option value="small">Small · daha yüksek doğruluk</option></select></label>
@@ -150,11 +176,12 @@ export default function App() {
       <section className="panel preview"><h2>03 <span>Dikey önizleme</span><small>9:16</small></h2>
         <div ref={previewStage} className="preview-stage">
         <div ref={canvas} className="canvas">
-          {media ? <video ref={video} key={media.preview} src={convertFileSrc(media.preview)} style={{ objectFit: preset.fit === 'pad' ? 'contain' : 'cover' }} onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={() => setPlaying(false)} controls controlsList="nofullscreen" disablePictureInPicture onTimeUpdate={e => setPosition(e.currentTarget.currentTime)} onSeeked={e => setPosition(e.currentTarget.currentTime)} onError={() => tasks.notify('error','Önizleme oynatılamadı. Videoyu yeniden içe aktarın.',`preview:${media.preview}`)}/> : <div className="empty">▧<strong>Hikâyen burada başlıyor.</strong><p>Videonu ekle, Türkçe altyazını oluştur.</p></div>}
+          {media ? <video ref={video} key={previewPath} src={convertFileSrc(previewPath!)} onLoadedMetadata={e => { e.currentTarget.currentTime=Math.min(restorePosition.current,e.currentTarget.duration || 0); setPosition(e.currentTarget.currentTime); setPlaying(false); }} style={{ objectFit: preset.fit === 'pad' ? 'contain' : 'cover' }} onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={() => setPlaying(false)} controls controlsList="nofullscreen" disablePictureInPicture onTimeUpdate={e => setPosition(e.currentTarget.currentTime)} onSeeked={e => setPosition(e.currentTarget.currentTime)} onError={() => tasks.notify('error','Önizleme oynatılamadı. Videoyu yeniden içe aktarın.',`preview:${media.preview}`)}/> : <div className="empty">▧<strong>Hikâyen burada başlıyor.</strong><p>Videonu ekle, Türkçe altyazını oluştur.</p></div>}
           {active && <div className="caption" style={{ bottom: preset.marginBottom * scale, fontSize: preset.fontSize * scale, color: preset.color, backgroundColor: `rgba(0,0,0,${preset.backgroundOpacity})`, WebkitTextStroke: `${2 * scale}px black`, padding: `${8*scale}px` }}>{active.text}</div>}
         </div>
         {media && <button className="preview-fullscreen" onClick={() => void toggleFullscreen()} aria-label={fullscreen ? 'Tam ekrandan çık' : 'Altyazıyla tam ekran önizle'}>{fullscreen ? 'Tam ekrandan çık (Esc)' : '⛶ Tam ekran'}</button>}
         </div><div className="transport"><button disabled={!media} aria-label={playing ? 'Duraklat' : 'Oynat'} onClick={() => { if (video.current) { if (video.current.paused) void video.current.play().catch(error => tasks.reportError(error)); else video.current.pause(); } }}>{playing ? 'Ⅱ' : '▶'}</button><input aria-label="Video konumu" type="range" min={0} max={media?.duration ?? 0} step="0.01" value={position} disabled={!media} onChange={e => { const value=Number(e.target.value); if(video.current)video.current.currentTime=value; setPosition(value); }}/></div><p className="hint">{time(position)} / {time(media?.duration ?? 0)} · Önizleme yaklaşık; son çıktı libass ile işlenir.</p>
+        {effects.some(e=>e.enabled) && <p className="hint preview-effect-status">{effectsCurrent ? 'Efekt önizlemesi güncel' : 'Efektler henüz önizlemede yok · Efektler → Önizlemeyi güncelle'}</p>}
       </section>
       <Splitter label="Sağ panel genişliği" value={rightWidth} min={220} max={420} reverse onChange={setRightWidth}/>
       <section className="panel inspector"><h2><span>Öğe ayarları</span></h2><div className="panel-scroll">
@@ -164,7 +191,7 @@ export default function App() {
           <label>Yazı boyutu <output>{preset.fontSize} px</output><input type="range" min="24" max="120" value={preset.fontSize} onChange={e => setPreset(p => ({ ...p, fontSize: +e.target.value }))}/></label>
           <label>Siyah arka plan <output>%{Math.round(preset.backgroundOpacity * 100)}</output><input type="range" min="0" max="1" step="0.01" value={preset.backgroundOpacity} onChange={e => setPreset(p => ({ ...p, backgroundOpacity: +e.target.value }))}/></label>
           <label>Alt boşluk <output>{preset.marginBottom} px</output><input type="range" min="100" max="800" value={preset.marginBottom} onChange={e => setPreset(p => ({ ...p, marginBottom: +e.target.value }))}/></label>
-          <label>1080 × 1920 görüntü politikası<select value={preset.fit} onChange={e => setPreset(p => ({ ...p, fit: e.target.value as Preset['fit'] }))}><option value="pad">Tam görüntü · siyah dolgu</option><option value="crop">Doldur · merkezden kırp</option></select></label>
+          <label>1080 × 1920 görüntü politikası<select value={preset.fit} onChange={e => { restorePosition.current=position; setPreset(p => ({ ...p, fit: e.target.value as Preset['fit'] })); }}><option value="pad">Tam görüntü · siyah dolgu</option><option value="crop">Doldur · merkezden kırp</option></select></label>
         </fieldset>
         <div className="export"><h3>Dışa aktar</h3><p className="hint">MP4 · H.264 + AAC · 1080 × 1920</p><button className="primary" disabled={exportDisabled} onClick={() => void safely(() => exportFile('mp4'))}>Altyazılı videoyu kaydet</button><div className="row"><button disabled={exportDisabled} onClick={() => void safely(() => exportFile('srt'))}>SRT kaydet</button><button disabled={exportDisabled} onClick={() => void safely(() => exportFile('ass'))}>ASS kaydet</button></div></div>
 </div></section>
