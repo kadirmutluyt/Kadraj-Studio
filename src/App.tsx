@@ -3,7 +3,7 @@ import { convertFileSrc, invoke, isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { open, save, confirm } from '@tauri-apps/plugin-dialog';
 import { initialPreset, type Cue, type Word, type Media, type Preset } from './types';
-import { canExportAlignment, type AlignmentResult } from './alignment';
+import { alignmentMessage, canExportAlignment, type AlignmentResult } from './alignment';
 import { AlignmentInput, AlignmentReport } from './AlignmentPanel';
 
 const time = (v: number) => `${Math.floor(v / 60).toString().padStart(2, '0')}:${(v % 60).toFixed(2).padStart(5, '0')}`;
@@ -27,6 +27,7 @@ export default function App() {
   const [width, setWidth] = useState(300);
   const video = useRef<HTMLVideoElement>(null);
   const canvas = useRef<HTMLDivElement>(null);
+  const report = useRef<HTMLDivElement>(null);
   const active = cues.find(c => position >= c.start && position < c.end);
 
   useEffect(() => {
@@ -70,10 +71,10 @@ export default function App() {
       const result = await task<AlignmentResult>({ action: 'align', path: media.path, text: script, model, count: preset.wordsPerBlock });
       if (result) {
         setAlignment(result); setReviewed(false);
-        if (result.status === 'failed') setMessage('Eşleştirme başarısız. Önceki altyazılar değiştirilmedi; raporu kontrol edin.');
+        setMessage(alignmentMessage(result));
+        if (result.status === 'failed') setError(alignmentMessage(result));
         else {
           setCues(result.cues); setWords(result.words);
-          setMessage(result.status === 'needs_review' ? 'Şüpheli eşleşmeler var. Dışa aktarmadan önce raporu inceleyin.' : 'Metin eşleştirildi.');
         }
       }
       return;
@@ -111,6 +112,11 @@ export default function App() {
   return <main>
     <header><div className="brand">K<span>▧</span></div><div><h1>Kadraj Studio</h1><p>YEREL ALTYAZI ATÖLYESİ</p></div><span className="privacy">● Videolarınız cihazınızda kalır</span></header>
     {!isTauri() && <aside className="error">Tarayıcı görünümü. Dosya ve motor işlemleri için <code>npm run tauri dev</code> kullanın.</aside>}
+    <div className="job-status">
+      <div role="status" aria-live="polite"><span>{busy ? '◌ ' : '● '}{message}</span>{busy && <progress value={progress || undefined} max="1"/>}</div>
+      {error && <aside className="error" role="alert">{error}</aside>}
+      {alignment && !busy && <button className="report-link" onClick={() => report.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>Eşleştirme raporunu göster</button>}
+    </div>
     <div className="workspace">
       <section className="panel settings"><h2>01 <span>Video ve altyazı</span></h2>
         <button disabled={busy || !isTauri()} className="primary" onClick={() => void safely(importVideo)}>＋ Video içe aktar</button>
@@ -142,8 +148,6 @@ export default function App() {
         <div className="export"><h3>Dışa aktar</h3><p className="hint">MP4 · H.264 + AAC · 1080 × 1920</p><button className="primary" disabled={exportDisabled} onClick={() => void safely(() => exportFile('mp4'))}>Altyazılı videoyu kaydet</button><div className="row"><button disabled={exportDisabled} onClick={() => void safely(() => exportFile('srt'))}>SRT kaydet</button><button disabled={exportDisabled} onClick={() => void safely(() => exportFile('ass'))}>ASS kaydet</button></div></div>
       </section>
     </div>
-    {alignment && <AlignmentReport result={alignment} reviewed={reviewed} onReview={setReviewed} onSeek={value => { if (video.current) { video.current.currentTime = value; setPosition(value); } }} busy={busy} changed={script !== alignment.sourceText}/>}
-    <footer role="status" aria-live="polite"><span>{busy ? '◌ ' : '● '}{message}</span>{busy && <progress value={progress || undefined} max="1"/>}</footer>
-    {error && <aside className="error" role="alert">{error}</aside>}
+    <div ref={report} className="report-target">{alignment && <AlignmentReport result={alignment} reviewed={reviewed} onReview={setReviewed} onSeek={value => { if (video.current) { video.current.currentTime = value; setPosition(value); } }} busy={busy} changed={script !== alignment.sourceText}/>}</div>
   </main>;
 }

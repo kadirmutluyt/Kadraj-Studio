@@ -27,7 +27,13 @@ def main():
         result = transcribe(request['path'], request['model'], request['cache'], request.get('count', 3), progress)
     elif action == 'align':
         from engine.alignment import align
-        result = align(request['path'], request['text'], request['model'], request['cache'], request.get('count', 3), progress)
+        from engine.diagnostics import record_alignment
+        try:
+            result = align(request['path'], request['text'], request['model'], request['cache'], request.get('count', 3), progress)
+        except Exception as error:
+            record_alignment(request, error=error)
+            raise
+        record_alignment(request, result=result)
     elif action == 'read_text':
         from engine.alignment import read_text
         result = read_text(request['path'])
