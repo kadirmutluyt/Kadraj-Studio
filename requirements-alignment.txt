@@ -1,0 +1,4 @@
+# Optional mode. Existing faster-whisper versions are preserved by constraints.
+-c requirements-lock.txt
+-c requirements-alignment-lock.txt
+stable-ts==2.19.1
