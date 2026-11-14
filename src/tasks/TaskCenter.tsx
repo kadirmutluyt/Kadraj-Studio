@@ -26,7 +26,6 @@ function TaskCard({task}: {task: Task}) {
 }
 function Toast({notice}: {notice: Notice}) {
   useEffect(() => {
-    if (!['success','info'].includes(notice.kind)) return;
     const timer = window.setTimeout(() => tasks.hideNotice(notice.id),6000);
     return () => window.clearTimeout(timer);
   },[notice.id,notice.kind]);

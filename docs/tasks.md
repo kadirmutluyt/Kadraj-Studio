@@ -17,7 +17,7 @@ Görevler queued → running → completed/failed yolunu izler. `cancelled` tipi
 
 Son 40 görev ve 40 bildirim `localStorage` içinde `kadraj.tasks.v1` anahtarında saklanır. Geri yüklemede alanlar ve boyutlar sınırlanır. İstek metni, video içeriği ve altyazılar geçmişe yazılmaz; sonuç özeti, yerel çıktı yolu ve hata ayrıntısı tutulur. Yarım kalmış görevler yeniden açılışta başarısız/kesilmiş görünür, otomatik başlatılmaz. Geçmiş kalıcı arşiv değildir; sınır dolunca eski kayıtlar çıkar.
 
-Başarı/bilgi toast'ları altı saniyede kapanır; geçmişte kalır. Hata/uyarı kullanıcı kapatana kadar görünür, aynı anda en fazla üç bildirim gösterilir. Kapatma ve okundu işaretleme ayrıdır. Görev başına tek sonuç bildirimi oluşturulur. Depolama hatası ayrıca bildirilir.
+Tüm toast bildirimleri (başarı, bilgi, hata ve uyarı) altı saniyede otomatik kapanır; geçmişte kalır. Aynı anda en fazla üç bildirim gösterilir. Kapatma ve okundu işaretleme ayrıdır. Görev başına tek sonuç bildirimi oluşturulur. Depolama hatası ayrıca bildirilir.
 
 `src-tauri/src/output.rs` yalnızca mevcut, mutlak yerel MP4/SRT/ASS yollarını kabul eder. Dosya açma/Explorer'da gösterme resmi `tauri-plugin-opener` API'sini kullanır; shell metni birleştirilmez. Ek React bildirim bağımlılığı yoktur.
 
