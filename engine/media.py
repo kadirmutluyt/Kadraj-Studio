@@ -7,6 +7,7 @@ import uuid
 import math
 
 from engine.subtitles import ass, settings, srt, validate_cues
+from engine.progress import report, fraction
 
 FLAGS = subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0
 
@@ -30,10 +31,11 @@ def probe(path):
     duration = float(data['format'].get('duration') or video.get('duration') or 0)
     if not math.isfinite(duration) or duration <= 0:
         raise ValueError('Video süresi okunamadı')
-    return dict(path=str(path), duration=duration, width=video['width'], height=video['height'], fps=num/den if den else 0, hasAudio=any(s['codec_type']=='audio' for s in data['streams']))
+    return dict(path=str(path), duration=duration, width=video['width'], height=video['height'], fps=num/den if den else 0, hasAudio=any(s['codec_type']=='audio' for s in data['streams']), videoCodec=video.get('codec_name'), audioCodec=next((s.get('codec_name') for s in data['streams'] if s['codec_type']=='audio'), None))
 
 
 def ffmpeg(args, duration, emit, cwd=None):
+    report(emit, 'rendering', 'Video işleniyor', fraction(0, duration))
     (Path(__file__).resolve().parent.parent/'.cache').mkdir(exist_ok=True)
     with tempfile.TemporaryFile(dir=cwd or Path(__file__).resolve().parent.parent/'.cache') as err:
         p = subprocess.Popen([executable('ffmpeg'), '-hide_banner', '-nostdin', '-y', *args, '-progress', 'pipe:1', '-nostats'], stdout=subprocess.PIPE, stderr=err, text=True, encoding='utf-8', errors='replace', cwd=cwd, creationflags=FLAGS)
@@ -41,7 +43,8 @@ def ffmpeg(args, duration, emit, cwd=None):
             for line in p.stdout:
                 if line.startswith('out_time_us='):
                     try:
-                        emit(min(.99, int(line.split('=')[1])/1e6/duration), 'Video işleniyor')
+                        seconds = max(0, int(line.split('=')[1])/1e6)
+                        report(emit, 'rendering', 'Video işleniyor', fraction(seconds, duration), processedSeconds=seconds, totalSeconds=duration)
                     except ValueError:
                         pass
             if p.wait():
@@ -57,12 +60,15 @@ def ffmpeg(args, duration, emit, cwd=None):
 
 
 def preview(path, cache, emit):
+    report(emit, 'probing', 'Video bilgileri okunuyor')
     meta = probe(path)
     cache = Path(cache)
     cache.mkdir(parents=True, exist_ok=True)
     target = cache / (uuid.uuid4().hex + '.mp4')
     try:
         ffmpeg(['-i', meta['path'], '-map', '0:v:0', '-map', '0:a:0?', '-vf', "scale=w='min(960,iw)':h='min(960,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2,setsar=1", '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '25', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-movflags', '+faststart', str(target)], meta['duration'], emit)
+        report(emit, 'verifying', 'Önizleme doğrulanıyor')
+        probe(target)
     except Exception:
         target.unlink(missing_ok=True)
         raise
@@ -70,6 +76,7 @@ def preview(path, cache, emit):
 
 
 def export(path, output, cues, raw, kind, emit):
+    report(emit, 'preparing', 'Dışa aktarma hazırlanıyor')
     meta = probe(path)
     cues = validate_cues(cues, meta['duration'])
     if not cues:
@@ -90,5 +97,28 @@ def export(path, output, cues, raw, kind, emit):
             (work/'captions.ass').write_text(ass(cues,s), encoding='utf-8-sig')
             fit = 'scale=1080:1920:force_original_aspect_ratio=decrease,pad=1080:1920:(ow-iw)/2:(oh-ih)/2:black' if s['fit']=='pad' else 'scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920'
             ffmpeg(['-i', meta['path'], '-map', '0:v:0', '-map', '0:a:0?', '-vf', fit+',setsar=1,ass=captions.ass', '-c:v', 'libx264', '-preset', 'fast', '-crf', '20', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', str(staged)], meta['duration'], emit, cwd=work)
+        report(emit, 'verifying', 'Çıktı dosyası doğrulanıyor')
+        size = verify_output(staged, kind, meta)
+        report(emit, 'saving', 'Doğrulanan çıktı kaydediliyor')
         os.replace(staged, target)
-    return dict(path=str(target))
+        if not target.is_file() or target.stat().st_size != size:
+            raise RuntimeError('Kaydedilen çıktı dosyası doğrulanamadı')
+    return dict(path=str(target), sizeBytes=size, verified=True, kind=kind)
+
+
+def verify_output(path, kind, source):
+    if not path.is_file() or path.stat().st_size == 0:
+        raise RuntimeError('Çıktı dosyası boş veya bulunamadı')
+    if kind == 'mp4':
+        info = probe(path)
+        if (info['width'], info['height']) != (1080, 1920) or info['videoCodec'] != 'h264':
+            raise RuntimeError('Çıktı çözünürlüğü veya video kodlaması doğrulanamadı')
+        if source['hasAudio'] and info['audioCodec'] != 'aac':
+            raise RuntimeError('Çıktı ses akışı doğrulanamadı')
+        if abs(info['duration']-source['duration']) > max(1, source['duration']*.02):
+            raise RuntimeError('Çıktı süresi kaynakla uyuşmuyor; render eksik olabilir')
+    else:
+        text = path.read_text(encoding='utf-8-sig')
+        if ('Dialogue:' if kind == 'ass' else ' --> ') not in text:
+            raise RuntimeError('Altyazı dosyası doğrulanamadı')
+    return path.stat().st_size

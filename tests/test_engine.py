@@ -10,6 +10,7 @@ import sys
 from engine.subtitles import ass, group_words, repair_words, settings, stamp, validate_cues
 from engine.media import export, preview, probe
 from engine.transcribe import transcribe
+from engine.progress import Reporter
 
 
 class SubtitleTests(unittest.TestCase):
@@ -76,9 +77,17 @@ class MediaTests(unittest.TestCase):
                 self.assertTrue(Path(preview(variant,folder/'cache',report)['preview']).is_file())
             for kind in ('srt','ass','mp4'):
                 output=folder/('çıktı.'+kind)
-                export(source,output,cues,{},kind,report)
+                events=[]
+                reporter=Reporter(lambda kind,**event:events.append(event),'test-export')
+                result=export(source,output,cues,{},kind,reporter)
+                self.assertTrue(result['verified'])
+                self.assertEqual(result['sizeBytes'],output.stat().st_size)
+                self.assertTrue(any(e['stage']=='verifying' for e in events))
+                self.assertTrue(all(e['progress'] is None or e['progress'] < 1 for e in events))
                 self.assertGreater(output.stat().st_size,0)
                 if kind=='mp4':
+                    self.assertTrue(any(e.get('processedSeconds',0) > 0 for e in events))
+                    self.assertTrue(any(e['stage']=='rendering' and e['progress'] is not None for e in events))
                     info=probe(output)
                     self.assertEqual((info['width'],info['height']),(1080,1920))
                     self.assertTrue(info['hasAudio'])

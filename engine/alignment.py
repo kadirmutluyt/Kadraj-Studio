@@ -15,6 +15,7 @@ import unicodedata
 from engine.media import probe
 from engine.subtitles import group_words, number
 from engine.transcribe import MODELS
+from engine.progress import report, fraction
 
 MAX_TEXT = 30000
 MAX_WORDS = 3000
@@ -223,7 +224,7 @@ def align(path, text, model, cache, count, emit):
     os.environ['HF_HUB_OFFLINE'] = '1'
     os.environ['HF_HUB_DISABLE_TELEMETRY'] = '1'
     os.environ['NUMBA_CACHE_DIR'] = str(Path(cache)/'numba')
-    emit(0, 'Metin eşleştirme motoru yükleniyor')
+    report(emit, 'loading_model', 'Metin eşleştirme motoru yükleniyor')
     try:
         from stable_whisper.alignment import align as forced_align, align_words
     except ImportError as error:
@@ -231,20 +232,21 @@ def align(path, text, model, cache, count, emit):
     from faster_whisper import WhisperModel
     from faster_whisper.audio import decode_audio
     engine = WhisperModel(model, device='cpu', compute_type='int8', download_root=str(Path(cache)/'models'), local_files_only=True)
+    report(emit, 'analyzing_audio', 'Ses analiz ediliyor')
     audio = decode_audio(meta['path'], sampling_rate=16000)
-    emit(.05, 'Metin seste kelime kelime hizalanıyor')
+    report(emit, 'aligning', 'Metin seste kelime kelime hizalanıyor')
     # stable-ts may print notices to stdout; keep the JSON protocol clean.
     protocol = sys.stdout
     def progress(done, total):
         with redirect_stdout(protocol):
-            emit(.05 + .65*min(1, done/max(total, .001)), 'Metin seste kelime kelime hizalanıyor')
+            report(emit, 'aligning', 'Metin seste kelime kelime hizalanıyor', fraction(done, total), processedSeconds=done, totalSeconds=total)
     with redirect_stdout(sys.stderr):
         result = forced_align(engine, audio, text, language='tr', regroup=False,
                               verbose=None, vad=False, remove_instant_words=False,
                               progress_callback=progress)
     raw = [] if result is None else [w for seg in result.to_dict()['segments'] for w in seg.get('words', [])]
     if invalid_indices(raw, meta['duration']):
-        emit(.7, 'Zamanlanamayan kelimeler kısa ses aralıklarında yeniden eşleştiriliyor')
+        report(emit, 'realigning', 'Zamanlanamayan kelimeler kısa ses aralıklarında yeniden eşleştiriliyor')
         def local_realign(start, end, text):
             with redirect_stdout(sys.stderr):
                 refined = align_words(engine, audio, [dict(start=start, end=end, text=text)],
@@ -252,10 +254,11 @@ def align(path, text, model, cache, count, emit):
                                       verbose=None, vad=False, suppress_silence=False)
             return [w for seg in refined.to_dict()['segments'] for w in seg.get('words', [])]
         raw, _ = retry_invalid(raw, meta['duration'], local_realign)
-    emit(.72, 'Eşleşme bağımsız konuşma tanımasıyla kontrol ediliyor')
+    report(emit, 'checking_speech', 'Eşleşme bağımsız konuşma tanımasıyla kontrol ediliyor')
     segments, _ = engine.transcribe(audio, language='tr', word_timestamps=True, vad_filter=True, beam_size=5)
     recognized = []
     for seg in segments:
         recognized.extend(dict(text=w.word, start=w.start, end=w.end) for w in (seg.words or []))
-        emit(.72+.26*min(1, seg.end/meta['duration']), 'Eşleşme bağımsız konuşma tanımasıyla kontrol ediliyor')
+        report(emit, 'checking_speech', 'Eşleşme bağımsız konuşma tanımasıyla kontrol ediliyor', fraction(seg.end, meta['duration']), processedSeconds=seg.end, totalSeconds=meta['duration'])
+    report(emit, 'grouping', 'Eşleşmeler denetleniyor ve altyazılar gruplandırılıyor')
     return assess(text, raw, recognized, meta['duration'], count)

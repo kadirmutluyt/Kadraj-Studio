@@ -8,6 +8,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from engine.media import preview, export
 from engine.transcribe import download, transcribe
 from engine.subtitles import group_words
+from engine.progress import Reporter, error_info
+
+ACTION = None
 
 
 def send(kind, **data):
@@ -15,14 +18,15 @@ def send(kind, **data):
 
 
 def main():
+    global ACTION
     request = json.loads(sys.stdin.readline())
     action = request['action']
-    progress = lambda value, message: send('progress', progress=value, message=message)
+    ACTION = action
+    progress = Reporter(send, request.get('taskId'))
     if action == 'import':
         result = preview(request['path'], Path(request['cache'])/'previews', progress)
     elif action == 'download':
-        progress(0, 'Model indiriliyor; video dosyaları gönderilmez')
-        result = download(request['model'], request['cache'])
+        result = download(request['model'], request['cache'], progress)
     elif action == 'transcribe':
         result = transcribe(request['path'], request['model'], request['cache'], request.get('count', 3), progress)
     elif action == 'align':
@@ -49,9 +53,11 @@ def main():
 if __name__ == '__main__':
     sys.stdout.reconfigure(encoding='utf-8')
     sys.stdin.reconfigure(encoding='utf-8')
+    sys.stderr.reconfigure(encoding='utf-8', errors='replace')
     try:
         main()
     except Exception as error:
         traceback.print_exc(file=sys.stderr)
-        send('error', message=str(error))
+        info = error_info(ACTION, error)
+        send('error', message=info['summary'], error=info)
         sys.exit(1)
