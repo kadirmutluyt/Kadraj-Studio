@@ -5,6 +5,7 @@ React + TypeScript + Vite → Tauri 2 commands → Python JSON-lines worker.
 - `src/`: player, subtitle editor and preset controls. No remote services.
 - `src-tauri/`: native file dialogs, scoped asset access, asynchronous process bridge.
 - `engine/`: validated subtitle data, timing repair, Turkish ASR, FFmpeg render.
+- `engine/alignment.py`: separate, optional stable-ts forced alignment mode; reuses local faster-whisper models, preserves source text and reports invalid/unconfirmed word timing. See `text-alignment.md`.
 - `tests/`: timing/escaping tests and actual FFmpeg integration tests.
 - `presets/`: portable versioned JSON presets.
 

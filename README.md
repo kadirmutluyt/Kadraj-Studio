@@ -4,13 +4,14 @@ Windows için ücretsiz, yerel Türkçe altyazı MVP'si. React + TypeScript + Vi
 
 ## Şu anki durum
 
-**Motor uçtan uca test edildi; masaüstü uygulaması henüz doğrulanmadı.** Bu geliştirme makinesinde Rust/Cargo ve kullanılabilir MSVC + Windows SDK yok. WebView2 mevcut. Sistem klasörlerine kurulum yapılmadı.
+**Otomatik altyazı ve metinle eşleştirme motorları uçtan uca test edildi; Windows release EXE derlemesi geçti.** Kullanıcı Rust/MSVC/SDK kurulumunu tamamlayıp önceki uygulamayı çalıştırdı. Yeni sürüm `src-tauri/target/release/kadraj-studio.exe` konumunda. Bu EXE geliştirme klasöründeki Python/FFmpeg bağımlılıklarını kullanır; tek başına taşınabilir paket değildir.
 
 - MP4/MOV/MKV okuma, süre/çözünürlük/FPS, H.264 önizleme üretimi: gerçek FFmpeg testleri geçti.
 - Kelime zamanlarını onarma, 2/3 kelimelik bloklar, noktalama/duraklama sınırları: test edildi.
 - Türkçe ASR: tiny modeliyle yerel sentetik Türkçe videoda, `HF_HUB_OFFLINE=1` ile test edildi.
 - Düzenlenmiş metinle SRT/ASS ve 1080×1920 H.264/AAC MP4: gerçek render testi geçti. Çıktı karesi görsel olarak kontrol edildi.
-- React düzenleyici: TypeScript/Vite üretim derlemesi geçti. Tauri dosya pencereleri, video oynatma, seek ve canlı tasarım etkileşimleri **henüz masaüstünde test edilmedi**.
+- **Metinle Eşleştir:** yapıştırma/TXT, stable-ts ile mevcut Whisper modeli üzerinde forced alignment, kelime zamanları ve uyuşmazlık raporu. [Kurulum, kullanım ve test ayrıntıları](docs/text-alignment.md).
+- React düzenleyici: TypeScript/Vite üretim derlemesi ve dışa aktarma koruma testleri geçti. Yeni modun native dosya pencereleri/etkileşimleri otomatik UI testinde doğrulanamadı: computer-use uygulama erişimi otomatik onay denetimince reddedildi.
 - Dağıtılabilir kurulum paketi/sidecar henüz yok. Efektler, AI asistanı ve çok kanallı timeline kapsam dışı.
 
 ## Windows önkoşulları
@@ -30,6 +31,8 @@ PowerShell'de proje klasörüne geçin:
 cd C:\Users\kadir\Desktop\Kadraj-Studio
 py -3.11 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install --cache-dir .cache/pip -r requirements-lock.txt
+# Metinle Eşleştir modunu da kullanmak için:
+.\.venv\Scripts\python.exe -m pip install --cache-dir .cache/pip -r requirements-alignment.txt
 npm ci --cache .cache/npm --no-audit --no-fund
 ffmpeg -version
 ffprobe -version
@@ -37,10 +40,12 @@ ffmpeg -filters | Select-String 'ass|subtitles'
 npm run tauri info
 ```
 
-Aktivasyon gerekmez; komutlar doğrudan `.venv` Python'unu kullanır. `requirements.txt` doğrudan motor bağımlılığını; `requirements-lock.txt` test edilen Windows/Python 3.11 paketlerinin tamamını sabitler. npm sürümleri `package-lock.json` ile kilitlidir. Rust bağımlılık kilidi ilk başarılı native derlemede oluşturulup sürüm kontrolüne eklenmelidir.
+Aktivasyon gerekmez; komutlar doğrudan `.venv` Python'unu kullanır. `requirements.txt` otomatik motor bağımlılığını; `requirements-lock.txt` bu modun test edilen Windows/Python 3.11 paketlerini sabitler. Metin eşleştirme ek bağımlılıkları `requirements-alignment-lock.txt`, npm sürümleri `package-lock.json`, Rust sürümleri `src-tauri/Cargo.lock` ile kilitlidir.
 
 ```powershell
 npm run tauri dev
+# Release EXE:
+npm run tauri build -- --no-bundle
 ```
 
 `npm run dev` yalnızca tarayıcı görünümünü açar; yerel dosya/motor işlemleri Tauri gerektirir ve tarayıcıda devre dışıdır. `npm run build` sadece React üretim derlemesidir. Sidecar paketlemesi tamamlanana kadar `bundle.active=false`; taşınabilir kurulum paketi vaadi yoktur.
@@ -49,7 +54,7 @@ npm run tauri dev
 
 1. Videoyu içe aktarın. Orijinal dosya değiştirilmez; oynatma için `.cache/previews` altında uyumlu MP4 hazırlanır. Büyük videolarda bu aşama zaman/disk alanı gerektirir.
 2. Model seçip **Seçilen modeli indir** düğmesine basın. Tiny hızlı deneme, Base varsayılan, Small daha ağır seçenektir. İlk indirme yalnızca model dosyalarını alır; video göndermez. Önbellek `.cache/models` altındadır.
-3. **Türkçe altyazı oluştur** düğmesine basın. CPU/int8, Türkçe dil ve kelime zamanları kullanılır; model bulunamazsa otomatik indirme yerine hata gösterilir.
+3. **Otomatik (Whisper)** modunda **Türkçe altyazı oluştur** düğmesine basın. Alternatif olarak **Metinle Eşleştir** modunu seçip seslendirme metnini yapıştırın/TXT yükleyin ve **Metni konuşmayla eşleştir** düğmesine basın. CPU/int8, Türkçe dil ve kelime zamanları kullanılır; model bulunamazsa otomatik indirme yerine hata gösterilir. Yeni modda hatalı sonuç uygulanmaz, uyarılı sonuçlar dışa aktarmadan önce inceleme onayı ister.
 4. Listedeki metinleri düzenleyin; zaman düğmesi videoyu ilgili noktaya taşır. 2/3 kelime yeniden gruplaması ilk ASR kelimelerinden çalışır, metin düzenlemelerini kaldıracağı için onay ister.
 5. Kadraj Yellow boyutunu, siyah arka plan opaklığını ve alt boşluğunu ayarlayın. Varsayılan sarı `#FFD700`, Arial Bold, 56 px, %15 siyah kutu, 2 px siyah outline, 300 px alt boşluktur. Tek kaynak preset `presets/kadraj-yellow.json`.
 6. MP4, SRT veya ASS kaydedin. MP4 **1080×1920**, H.264/yuv420p ve varsa AAC ses içerir. Varsayılan **siyah dolgu** oranı korur; **merkezden kırp** kenarları keserek alanı doldurur. Futbol topu/oyuncu takibi yapılmaz. Sessiz kaynaklara yapay ses eklenmez.
@@ -61,9 +66,10 @@ CSS önizlemesi libass ile piksel düzeyinde aynı değildir; son çıktı ASS/l
 ```powershell
 .\.venv\Scripts\python.exe -W error::ResourceWarning -m unittest discover -s tests -v
 npm run build
+npm run test:ui
 ```
 
-8 test; zaman onarımı, gruplama, ASS kaçışları/opaklığı, çevrimdışı ASR çağrı sözleşmesi, üç kapsayıcıda gerçek önizleme, SRT/ASS/MP4 export, H.264/AAC akışları, dolgu/kırpma ve başarısız render sırasında eski dosyanın korunmasını kapsar. Birim testleri model indirmez.
+18 Python testi; eski motorun 8 regresyon testi ve 10 metin hizalama testi. Ayrıca 4 dışa aktarma koruma testi. Zaman onarımı, gruplama, ASS güvenliği, isim/noktalama korunması, geçersiz/eksik zamanlar, farklı hızlar, yanlış metin, TXT kodlaması ve gerçek FFmpeg dışa aktarmayı kapsar. Birim testleri model indirmez. Yeni modun gerçek Türkçe ses/hız/sessizlik test komutları [metin eşleştirme belgesinde](docs/text-alignment.md).
 
 Gerçek konuşma tanıma smoke testi:
 
@@ -101,7 +107,7 @@ Gerekirse `KADRAJ_PYTHON`, `KADRAJ_FFMPEG`, `KADRAJ_FFPROBE` ortam değişkenler
 
 ## Sonraki doğrulama kapısı
 
-Rust/MSVC/SDK hazır olduğunda `npm run tauri dev` ile native derlemeyi tamamla; gerçek dosya seçimi, önizleme, seek, düzenleme, model seçimi, ilerleme/hata, SRT/ASS/MP4 kaydetme ve kapanış davranışlarını Windows üzerinde test et. Bu kapı geçilmeden masaüstü MVP tamamlanmış sayılmamalı.
+Native release derlemesi geçti. Yeni EXE'de iki mod arasında geçiş, TXT seçimi, kelime raporundan seek, uyarı onayı, başarısız sonuçta önceki altyazıların korunması ve MP4/SRT/ASS kaydetme akışları Windows üzerinde elle doğrulanmalı. Otomatik motor testleri bu UI kontrolünün yerine geçmez.
 
 ## Sürüm kaynakları
 
