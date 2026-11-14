@@ -29,7 +29,22 @@ export default function App() {
   const [width, setWidth] = useState(300);
   const video = useRef<HTMLVideoElement>(null);
   const canvas = useRef<HTMLDivElement>(null);
+  const previewStage = useRef<HTMLDivElement>(null);
+  const [fullscreen, setFullscreen] = useState(false);
   const active = cues.find(c => position >= c.start && position < c.end);
+
+  useEffect(() => {
+    const update = () => setFullscreen(document.fullscreenElement === previewStage.current);
+    document.addEventListener('fullscreenchange', update);
+    return () => document.removeEventListener('fullscreenchange', update);
+  }, []);
+
+  async function toggleFullscreen() {
+    try {
+      if (document.fullscreenElement === previewStage.current) await document.exitFullscreen();
+      else await previewStage.current?.requestFullscreen();
+    } catch (error) { tasks.reportError(error); }
+  }
 
   useEffect(() => {
     const observer = new ResizeObserver(entries => setWidth(entries[0].contentRect.width));
@@ -124,9 +139,12 @@ export default function App() {
         </fieldset>
       </section>
       <section className="panel preview"><h2>03 <span>Dikey önizleme</span><small>9:16</small></h2>
+        <div ref={previewStage} className="preview-stage">
         <div ref={canvas} className="canvas">
-          {media ? <video ref={video} key={media.preview} src={convertFileSrc(media.preview)} style={{ objectFit: preset.fit === 'pad' ? 'contain' : 'cover' }} controls onTimeUpdate={e => setPosition(e.currentTarget.currentTime)} onSeeked={e => setPosition(e.currentTarget.currentTime)} onError={() => tasks.notify('error','Önizleme oynatılamadı. Videoyu yeniden içe aktarın.',`preview:${media.preview}`)}/> : <div className="empty">▧<strong>Hikâyen burada başlıyor.</strong><p>Videonu ekle, Türkçe altyazını oluştur.</p></div>}
+          {media ? <video ref={video} key={media.preview} src={convertFileSrc(media.preview)} style={{ objectFit: preset.fit === 'pad' ? 'contain' : 'cover' }} controls controlsList="nofullscreen" disablePictureInPicture onTimeUpdate={e => setPosition(e.currentTarget.currentTime)} onSeeked={e => setPosition(e.currentTarget.currentTime)} onError={() => tasks.notify('error','Önizleme oynatılamadı. Videoyu yeniden içe aktarın.',`preview:${media.preview}`)}/> : <div className="empty">▧<strong>Hikâyen burada başlıyor.</strong><p>Videonu ekle, Türkçe altyazını oluştur.</p></div>}
           {active && <div className="caption" style={{ bottom: preset.marginBottom * scale, fontSize: preset.fontSize * scale, color: preset.color, backgroundColor: `rgba(0,0,0,${preset.backgroundOpacity})`, WebkitTextStroke: `${2 * scale}px black`, padding: `${8*scale}px` }}>{active.text}</div>}
+        </div>
+        {media && <button className="preview-fullscreen" onClick={() => void toggleFullscreen()} aria-label={fullscreen ? 'Tam ekrandan çık' : 'Altyazıyla tam ekran önizle'}>{fullscreen ? 'Tam ekrandan çık (Esc)' : '⛶ Tam ekran'}</button>}
         </div><p className="hint">{time(position)} / {time(media?.duration ?? 0)} · Önizleme yaklaşık; son çıktı libass ile işlenir.</p>
       </section>
       <section className="panel captions"><h2>04 <span>Altyazı listesi</span><small>{cues.length} blok</small></h2>
