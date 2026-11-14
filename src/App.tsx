@@ -8,7 +8,7 @@ import { AlignmentInput, AlignmentNotice, CueWarning } from './AlignmentPanel';
 
 import { tasks } from './tasks/runtime';
 import type { Request } from './tasks/store';
-import { TaskCenter, TaskToggle, ActiveTask } from './tasks/TaskCenter';
+import { TaskCenter, ActiveTask } from './tasks/TaskCenter';
 
 import { Splitter } from './editor/Splitter';
 
@@ -124,7 +124,7 @@ export default function App() {
 
   const selected = cues.find(c => c.id === selectedId);
   return <main style={{ '--left-width': `${leftWidth}px`, '--right-width': `${rightWidth}px`, '--timeline-height': `${timelineHeight}px` } as CSSProperties}>
-    <header><div className="brand">K<span>▧</span></div><div><h1>Kadraj Studio</h1><p>YEREL ALTYAZI ATÖLYESİ</p></div><span className="privacy">● Videolarınız cihazınızda kalır</span><TaskToggle/></header>
+    <header><div className="brand">K<span>▧</span></div><div><h1>Kadraj Studio</h1><p>YEREL ALTYAZI ATÖLYESİ</p></div><span className="privacy">● Videolarınız cihazınızda kalır</span></header>
     {!isTauri() && <aside className="error">Tarayıcı görünümü. Dosya ve motor işlemleri için <code>npm run tauri dev</code> kullanın.</aside>}
     <ActiveTask/>
     <div className="workspace">
