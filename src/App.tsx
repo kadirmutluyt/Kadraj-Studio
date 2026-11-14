@@ -3,6 +3,8 @@ import { convertFileSrc, invoke, isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { open, save, confirm } from '@tauri-apps/plugin-dialog';
 import { initialPreset, type Cue, type Word, type Media, type Preset } from './types';
+import { canExportAlignment, type AlignmentResult } from './alignment';
+import { AlignmentInput, AlignmentReport } from './AlignmentPanel';
 
 const time = (v: number) => `${Math.floor(v / 60).toString().padStart(2, '0')}:${(v % 60).toFixed(2).padStart(5, '0')}`;
 
@@ -12,6 +14,10 @@ export default function App() {
   const [words, setWords] = useState<Word[]>([]);
   const [preset, setPreset] = useState<Preset>(initialPreset);
   const [model, setModel] = useState('base');
+  const [mode, setMode] = useState<'auto' | 'align'>('auto');
+  const [script, setScript] = useState('');
+  const [alignment, setAlignment] = useState<AlignmentResult>();
+  const [reviewed, setReviewed] = useState(false);
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
   const [progress, setProgress] = useState(0);
@@ -55,13 +61,31 @@ export default function App() {
     const path = await open({ multiple: false, filters: [{ name: 'Video', extensions: ['mp4', 'mov', 'mkv'] }] });
     if (!path) return;
     const result = await task<Media>({ action: 'import', path });
-    if (result) { setMedia(result); setCues([]); setWords([]); setPosition(0); }
+    if (result) { setMedia(result); setCues([]); setWords([]); setPosition(0); setAlignment(undefined); setReviewed(false); }
   }
   async function recognize() {
     if (!media) return;
     if (cues.length && !await confirm('Yeniden oluşturma mevcut metin düzenlemelerini değiştirir. Devam edilsin mi?')) return;
+    if (mode === 'align') {
+      const result = await task<AlignmentResult>({ action: 'align', path: media.path, text: script, model, count: preset.wordsPerBlock });
+      if (result) {
+        setAlignment(result); setReviewed(false);
+        if (result.status === 'failed') setMessage('Eşleştirme başarısız. Önceki altyazılar değiştirilmedi; raporu kontrol edin.');
+        else {
+          setCues(result.cues); setWords(result.words);
+          setMessage(result.status === 'needs_review' ? 'Şüpheli eşleşmeler var. Dışa aktarmadan önce raporu inceleyin.' : 'Metin eşleştirildi.');
+        }
+      }
+      return;
+    }
     const result = await task<{ cues: Cue[]; words: Word[] }>({ action: 'transcribe', path: media.path, model, count: preset.wordsPerBlock });
-    if (result) { setCues(result.cues); setWords(result.words); if (!result.cues.length) setMessage('Konuşma bulunamadı.'); }
+    if (result) { setCues(result.cues); setWords(result.words); setAlignment(undefined); setReviewed(false); if (!result.cues.length) setMessage('Konuşma bulunamadı.'); }
+  }
+  async function loadScript() {
+    const path = await open({ multiple: false, filters: [{ name: 'Seslendirme metni', extensions: ['txt'] }] });
+    if (!path) return;
+    const result = await task<{ text: string }>({ action: 'read_text', path });
+    if (result) { setScript(result.text); setReviewed(false); }
   }
   async function regroup(count: 2 | 3) {
     if (words.length && !await confirm('Yeniden gruplama metin düzenlemelerini ilk tanıma sonucuna döndürür. Devam edilsin mi?')) return;
@@ -74,6 +98,7 @@ export default function App() {
   }
   async function exportFile(kind: 'mp4' | 'srt' | 'ass') {
     if (!media) return;
+    if (!canExportAlignment(alignment, reviewed, script)) { setError('Eşleştirme raporunu inceleyin veya metni yeniden eşleştirin.'); return; }
     const output = await save({ defaultPath: `kadraj.${kind}`, filters: [{ name: kind.toUpperCase(), extensions: [kind] }] });
     if (!output) return;
     const result = await task<{ path: string }>({ action: 'export', path: media.path, output, cues, settings: preset, kind });
@@ -81,6 +106,7 @@ export default function App() {
   }
   function seek(cue: Cue) { if (video.current) { video.current.currentTime = cue.start; setPosition(cue.start); } }
   const scale = width / 1080;
+  const exportDisabled = busy || !cues.length || !canExportAlignment(alignment, reviewed, script);
 
   return <main>
     <header><div className="brand">K<span>▧</span></div><div><h1>Kadraj Studio</h1><p>YEREL ALTYAZI ATÖLYESİ</p></div><span className="privacy">● Videolarınız cihazınızda kalır</span></header>
@@ -92,7 +118,9 @@ export default function App() {
         {media && <div className="metadata"><strong title={media.path}>{media.path.split(/[\\/]/).pop()}</strong><p>{media.width} × {media.height} · {media.fps.toFixed(2)} FPS</p><p>{time(media.duration)}{!media.hasAudio && ' · Ses yok'}</p></div>}
         <fieldset disabled={busy || !isTauri()}><label>Türkçe konuşma modeli<select value={model} onChange={e => setModel(e.target.value)}><option value="tiny">Tiny · hızlı deneme</option><option value="base">Base · dengeli</option><option value="small">Small · daha yüksek doğruluk</option></select></label>
           <button onClick={() => void task({ action: 'download', model })}>Seçilen modeli indir</button><p className="hint">Yalnızca ilk kurulumda internet gerekir. Tanıma CPU üzerinde, çevrimdışı çalışır.</p>
-          <button disabled={!media?.hasAudio} onClick={() => void safely(recognize)}>Türkçe altyazı oluştur</button>
+          <label>Altyazı modu<select value={mode} onChange={e => setMode(e.target.value as 'auto' | 'align')}><option value="auto">Otomatik (Whisper)</option><option value="align">Metinle Eşleştir</option></select></label>
+          {mode === 'align' && <AlignmentInput text={script} onChange={value => { setScript(value); setReviewed(false); }} onLoad={() => void safely(loadScript)}/>}
+          <button disabled={!media?.hasAudio || (mode === 'align' && !script.trim())} onClick={() => void safely(recognize)}>{mode === 'align' ? 'Metni konuşmayla eşleştir' : 'Türkçe altyazı oluştur'}</button>
         </fieldset>
         <h2>02 <span>Altyazı tasarımı</span></h2>
         <fieldset disabled={busy}><div className="preset">● {preset.name}</div>
@@ -111,9 +139,10 @@ export default function App() {
       </section>
       <section className="panel captions"><h2>04 <span>Altyazı listesi</span><small>{cues.length} blok</small></h2>
         <div className="cue-list">{!cues.length && <p className="hint">Oluşturduğun altyazılar burada görünür. Zamana tıklayarak videoda o bölüme gidebilirsin.</p>}{cues.map((cue,i) => <article key={cue.id} className={active?.id === cue.id ? 'cue active' : 'cue'}><button className="timestamp" onClick={() => seek(cue)}>{String(i+1).padStart(2,'0')}　{time(cue.start)} → {time(cue.end)}</button><textarea aria-label={`Altyazı ${i+1}`} disabled={busy} value={cue.text} onChange={e => setCues(all => all.map(c => c.id === cue.id ? { ...c, text: e.target.value } : c))}/></article>)}</div>
-        <div className="export"><h3>Dışa aktar</h3><p className="hint">MP4 · H.264 + AAC · 1080 × 1920</p><button className="primary" disabled={busy || !cues.length} onClick={() => void safely(() => exportFile('mp4'))}>Altyazılı videoyu kaydet</button><div className="row"><button disabled={busy || !cues.length} onClick={() => void safely(() => exportFile('srt'))}>SRT kaydet</button><button disabled={busy || !cues.length} onClick={() => void safely(() => exportFile('ass'))}>ASS kaydet</button></div></div>
+        <div className="export"><h3>Dışa aktar</h3><p className="hint">MP4 · H.264 + AAC · 1080 × 1920</p><button className="primary" disabled={exportDisabled} onClick={() => void safely(() => exportFile('mp4'))}>Altyazılı videoyu kaydet</button><div className="row"><button disabled={exportDisabled} onClick={() => void safely(() => exportFile('srt'))}>SRT kaydet</button><button disabled={exportDisabled} onClick={() => void safely(() => exportFile('ass'))}>ASS kaydet</button></div></div>
       </section>
     </div>
+    {alignment && <AlignmentReport result={alignment} reviewed={reviewed} onReview={setReviewed} onSeek={value => { if (video.current) { video.current.currentTime = value; setPosition(value); } }} busy={busy} changed={script !== alignment.sourceText}/>}
     <footer role="status" aria-live="polite"><span>{busy ? '◌ ' : '● '}{message}</span>{busy && <progress value={progress || undefined} max="1"/>}</footer>
     {error && <aside className="error" role="alert">{error}</aside>}
   </main>;
