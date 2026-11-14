@@ -75,7 +75,9 @@ def preview(path, cache, emit):
     return {**meta, 'preview': str(target.resolve())}
 
 
-def export(path, output, cues, raw, kind, emit):
+def export(path, output, cues, raw, kind, emit, effects=None):
+    from engine.effects import validate_stack
+    effects = validate_stack([] if effects is None else effects)
     report(emit, 'preparing', 'Dışa aktarma hazırlanıyor')
     meta = probe(path)
     cues = validate_cues(cues, meta['duration'])
@@ -95,8 +97,8 @@ def export(path, output, cues, raw, kind, emit):
             staged.write_text(ass(cues,s) if kind == 'ass' else srt(cues), encoding='utf-8-sig')
         else:
             (work/'captions.ass').write_text(ass(cues,s), encoding='utf-8-sig')
-            fit = 'scale=1080:1920:force_original_aspect_ratio=decrease,pad=1080:1920:(ow-iw)/2:(oh-ih)/2:black' if s['fit']=='pad' else 'scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920'
-            ffmpeg(['-i', meta['path'], '-map', '0:v:0', '-map', '0:a:0?', '-vf', fit+',setsar=1,ass=captions.ass', '-c:v', 'libx264', '-preset', 'fast', '-crf', '20', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', str(staged)], meta['duration'], emit, cwd=work)
+            graph = video_filters(s['fit'], effects, work, meta['duration']) + ',ass=captions.ass'
+            ffmpeg(['-i', meta['path'], '-map', '0:v:0', '-map', '0:a:0?', '-vf', graph, '-c:v', 'libx264', '-preset', 'fast', '-crf', '20', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', str(staged)], meta['duration'], emit, cwd=work)
         report(emit, 'verifying', 'Çıktı dosyası doğrulanıyor')
         size = verify_output(staged, kind, meta)
         report(emit, 'saving', 'Doğrulanan çıktı kaydediliyor')
@@ -122,3 +124,36 @@ def verify_output(path, kind, source):
         if ('Dialogue:' if kind == 'ass' else ' --> ') not in text:
             raise RuntimeError('Altyazı dosyası doğrulanamadı')
     return path.stat().st_size
+
+
+def video_filters(fit, effects, work, duration, width=1080, height=1920):
+    from engine.effects import filters
+    resize = f'scale={width}:{height}:force_original_aspect_ratio=decrease,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2:black' if fit == 'pad' else f'scale={width}:{height}:force_original_aspect_ratio=increase,crop={width}:{height}'
+    return ','.join([resize, 'setsar=1', *filters(effects, work, duration)])
+
+
+def effects_preview(path, cache, raw, effects, emit):
+    from engine.effects import validate_stack
+    effects = validate_stack(effects)
+    meta = probe(path)
+    s = settings(raw)
+    cache = Path(cache)
+    cache.mkdir(parents=True, exist_ok=True)
+    target = cache/(uuid.uuid4().hex+'.mp4')
+    try:
+        with tempfile.TemporaryDirectory(prefix='effect-work-', dir=cache) as folder:
+            graph = video_filters(s['fit'], effects, folder, meta['duration'], 540, 960)
+            ffmpeg(['-i', meta['path'], '-map', '0:v:0', '-map', '0:a:0?', '-vf', graph, '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '20', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-movflags', '+faststart', str(target)], meta['duration'], emit, cwd=folder)
+        report(emit, 'verifying', 'Efekt önizlemesi doğrulanıyor')
+        info = probe(target)
+        if (info['width'], info['height']) != (540,960) or abs(info['duration']-meta['duration']) > max(1,meta['duration']*.02) or (meta['hasAudio'] and not info['hasAudio']):
+            raise RuntimeError('Efekt önizlemesi doğrulanamadı')
+    except Exception:
+        target.unlink(missing_ok=True)
+        raise
+    # Keep a bounded cache; never delete the input or arbitrary caller paths.
+    owned = sorted(cache.glob('*.mp4'), key=lambda p:p.stat().st_mtime, reverse=True)
+    for old in owned[4:]:
+        try: old.unlink()
+        except OSError: pass  # A WebView may still hold an old preview open.
+    return dict(preview=str(target.resolve()), verified=True)

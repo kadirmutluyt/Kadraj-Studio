@@ -43,8 +43,14 @@ def main():
         result = read_text(request['path'])
     elif action == 'group':
         result = dict(cues=group_words(request['words'], request['count']))
+    elif action == 'effects_preview':
+        from engine.media import effects_preview
+        result = effects_preview(request['path'], Path(request['cache'])/'effect-previews', request['settings'], request['effects'], progress)
+    elif action in ('load_effects', 'save_effects'):
+        from engine.effects import preset_file
+        result = preset_file(request['path'], request['effects'] if action == 'save_effects' else None)
     elif action == 'export':
-        result = export(request['path'], request['output'], request['cues'], request['settings'], request['kind'], progress)
+        result = export(request['path'], request['output'], request['cues'], request['settings'], request['kind'], progress, request.get('effects', []))
     else:
         raise ValueError('Bilinmeyen işlem')
     send('result', data=result)
