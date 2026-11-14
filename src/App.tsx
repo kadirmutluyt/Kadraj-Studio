@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { type CSSProperties, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { convertFileSrc, isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { open, save, confirm } from '@tauri-apps/plugin-dialog';
@@ -10,9 +10,17 @@ import { tasks } from './tasks/runtime';
 import type { Request } from './tasks/store';
 import { TaskCenter, TaskToggle, ActiveTask } from './tasks/TaskCenter';
 
+import { Splitter } from './editor/Splitter';
+
 const time = (v: number) => `${Math.floor(v / 60).toString().padStart(2, '0')}:${(v % 60).toFixed(2).padStart(5, '0')}`;
 
 export default function App() {
+  const [tab, setTab] = useState<'media' | 'captions'>('media');
+  const [leftWidth, setLeftWidth] = useState(270);
+  const [rightWidth, setRightWidth] = useState(280);
+  const [timelineHeight, setTimelineHeight] = useState(220);
+  const [selectedId, setSelectedId] = useState<string>();
+  const [playing, setPlaying] = useState(false);
   const [media, setMedia] = useState<Media>();
   const [cues, setCues] = useState<Cue[]>([]);
   const [words, setWords] = useState<Word[]>([]);
@@ -110,49 +118,61 @@ export default function App() {
     if (!output) return;
     await task({ action: 'export', path: media.path, output, cues, settings: preset, kind });
   }
-  function seek(cue: Cue) { if (video.current) { video.current.currentTime = cue.start; setPosition(cue.start); } }
+  function seek(cue: Cue) { setSelectedId(cue.id); if (video.current) { video.current.currentTime = cue.start; setPosition(cue.start); } }
   const scale = width / 1080;
   const exportDisabled = busy || !cues.length || !canExportAlignment(alignment, script);
 
-  return <main>
+  const selected = cues.find(c => c.id === selectedId);
+  return <main style={{ '--left-width': `${leftWidth}px`, '--right-width': `${rightWidth}px`, '--timeline-height': `${timelineHeight}px` } as CSSProperties}>
     <header><div className="brand">K<span>▧</span></div><div><h1>Kadraj Studio</h1><p>YEREL ALTYAZI ATÖLYESİ</p></div><span className="privacy">● Videolarınız cihazınızda kalır</span><TaskToggle/></header>
     {!isTauri() && <aside className="error">Tarayıcı görünümü. Dosya ve motor işlemleri için <code>npm run tauri dev</code> kullanın.</aside>}
     <ActiveTask/>
     <div className="workspace">
-      <section className="panel settings"><h2>01 <span>Video ve altyazı</span></h2>
-        <button disabled={busy || !isTauri()} className="primary" onClick={() => void safely(importVideo)}>＋ Video içe aktar</button>
+      <section className="panel library"><nav className="library-tabs" aria-label="Araçlar">
+        <button aria-pressed={tab === 'media'} onClick={() => setTab('media')}>Medya</button>
+        <button aria-pressed={tab === 'captions'} onClick={() => setTab('captions')}>Altyazılar</button>
+        <button disabled title="Yakında">Efektler <small>Yakında</small></button>
+        <button disabled title="Yakında">Geçişler <small>Yakında</small></button>
+      </nav><div className="panel-scroll">
+      {tab === 'media' ? <><h2><span>Medya kütüphanesi</span></h2>        <button disabled={busy || !isTauri()} className="primary" onClick={() => void safely(importVideo)}>＋ Video içe aktar</button>
         <p className="hint">MP4, MOV veya MKV</p>
         {media && <div className="metadata"><strong title={media.path}>{media.path.split(/[\\/]/).pop()}</strong><p>{media.width} × {media.height} · {media.fps.toFixed(2)} FPS</p><p>{time(media.duration)}{!media.hasAudio && ' · Ses yok'}</p></div>}
-        <fieldset disabled={busy || !isTauri()}><label>Türkçe konuşma modeli<select value={model} onChange={e => setModel(e.target.value)}><option value="tiny">Tiny · hızlı deneme</option><option value="base">Base · dengeli</option><option value="small">Small · daha yüksek doğruluk</option></select></label>
+<button onClick={() => setTab('captions')}>Altyazı araçlarına geç →</button></> : <><h2><span>Altyazı oluştur</span></h2>        <fieldset disabled={busy || !isTauri()}><label>Türkçe konuşma modeli<select value={model} onChange={e => setModel(e.target.value)}><option value="tiny">Tiny · hızlı deneme</option><option value="base">Base · dengeli</option><option value="small">Small · daha yüksek doğruluk</option></select></label>
           <button onClick={() => void task({ action: 'download', model })}>Seçilen modeli indir</button><p className="hint">Yalnızca ilk kurulumda internet gerekir. Tanıma CPU üzerinde, çevrimdışı çalışır.</p>
           <label>Altyazı modu<select value={mode} onChange={e => setMode(e.target.value as 'auto' | 'align')}><option value="auto">Otomatik (Whisper)</option><option value="align">Metinle Eşleştir</option></select></label>
           {mode === 'align' && <AlignmentInput text={script} onChange={value => { setScript(value); }} onLoad={() => void safely(loadScript)}/>}
           <button disabled={!media?.hasAudio || (mode === 'align' && !script.trim())} onClick={() => void safely(recognize)}>{mode === 'align' ? 'Metni konuşmayla eşleştir' : 'Türkçe altyazı oluştur'}</button>
         </fieldset>
-        <h2>02 <span>Altyazı tasarımı</span></h2>
-        <fieldset disabled={busy}><div className="preset">● {preset.name}</div>
+        {alignment && <AlignmentNotice result={alignment} changed={script !== alignment.sourceText}/>}
+</>}
+      </div></section>
+      <Splitter label="Sol panel genişliği" value={leftWidth} min={210} max={420} onChange={setLeftWidth}/>
+      <section className="panel preview"><h2>03 <span>Dikey önizleme</span><small>9:16</small></h2>
+        <div ref={previewStage} className="preview-stage">
+        <div ref={canvas} className="canvas">
+          {media ? <video ref={video} key={media.preview} src={convertFileSrc(media.preview)} style={{ objectFit: preset.fit === 'pad' ? 'contain' : 'cover' }} onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={() => setPlaying(false)} controls controlsList="nofullscreen" disablePictureInPicture onTimeUpdate={e => setPosition(e.currentTarget.currentTime)} onSeeked={e => setPosition(e.currentTarget.currentTime)} onError={() => tasks.notify('error','Önizleme oynatılamadı. Videoyu yeniden içe aktarın.',`preview:${media.preview}`)}/> : <div className="empty">▧<strong>Hikâyen burada başlıyor.</strong><p>Videonu ekle, Türkçe altyazını oluştur.</p></div>}
+          {active && <div className="caption" style={{ bottom: preset.marginBottom * scale, fontSize: preset.fontSize * scale, color: preset.color, backgroundColor: `rgba(0,0,0,${preset.backgroundOpacity})`, WebkitTextStroke: `${2 * scale}px black`, padding: `${8*scale}px` }}>{active.text}</div>}
+        </div>
+        {media && <button className="preview-fullscreen" onClick={() => void toggleFullscreen()} aria-label={fullscreen ? 'Tam ekrandan çık' : 'Altyazıyla tam ekran önizle'}>{fullscreen ? 'Tam ekrandan çık (Esc)' : '⛶ Tam ekran'}</button>}
+        </div><div className="transport"><button disabled={!media} aria-label={playing ? 'Duraklat' : 'Oynat'} onClick={() => { if (video.current) { if (video.current.paused) void video.current.play().catch(error => tasks.reportError(error)); else video.current.pause(); } }}>{playing ? 'Ⅱ' : '▶'}</button><input aria-label="Video konumu" type="range" min={0} max={media?.duration ?? 0} step="0.01" value={position} disabled={!media} onChange={e => { const value=Number(e.target.value); if(video.current)video.current.currentTime=value; setPosition(value); }}/></div><p className="hint">{time(position)} / {time(media?.duration ?? 0)} · Önizleme yaklaşık; son çıktı libass ile işlenir.</p>
+      </section>
+      <Splitter label="Sağ panel genişliği" value={rightWidth} min={220} max={420} reverse onChange={setRightWidth}/>
+      <section className="panel inspector"><h2><span>Öğe ayarları</span></h2><div className="panel-scroll">
+        {selected ? <div className="selected-cue"><h3>Seçili altyazı</h3><p className="hint">{time(selected.start)} → {time(selected.end)}</p><textarea aria-label="Seçili altyazı metni" disabled={busy} value={selected.text} onChange={e => setCues(all => all.map(c => c.id === selected.id ? {...c,text:e.target.value} : c))}/><CueWarning result={alignment} cue={selected}/></div> : <p className="hint">Düzenlemek için alttaki listeden bir altyazı seçin.</p>}
+        <h3>Altyazı stili · tüm bloklar</h3>        <fieldset disabled={busy}><div className="preset">● {preset.name}</div>
           <label>Blok başına kelime<select value={preset.wordsPerBlock} onChange={e => void safely(() => regroup(Number(e.target.value) as 2 | 3))}><option value={2}>2 kelime</option><option value={3}>3 kelime</option></select></label>
           <label>Yazı boyutu <output>{preset.fontSize} px</output><input type="range" min="24" max="120" value={preset.fontSize} onChange={e => setPreset(p => ({ ...p, fontSize: +e.target.value }))}/></label>
           <label>Siyah arka plan <output>%{Math.round(preset.backgroundOpacity * 100)}</output><input type="range" min="0" max="1" step="0.01" value={preset.backgroundOpacity} onChange={e => setPreset(p => ({ ...p, backgroundOpacity: +e.target.value }))}/></label>
           <label>Alt boşluk <output>{preset.marginBottom} px</output><input type="range" min="100" max="800" value={preset.marginBottom} onChange={e => setPreset(p => ({ ...p, marginBottom: +e.target.value }))}/></label>
           <label>1080 × 1920 görüntü politikası<select value={preset.fit} onChange={e => setPreset(p => ({ ...p, fit: e.target.value as Preset['fit'] }))}><option value="pad">Tam görüntü · siyah dolgu</option><option value="crop">Doldur · merkezden kırp</option></select></label>
         </fieldset>
-      </section>
-      <section className="panel preview"><h2>03 <span>Dikey önizleme</span><small>9:16</small></h2>
-        <div ref={previewStage} className="preview-stage">
-        <div ref={canvas} className="canvas">
-          {media ? <video ref={video} key={media.preview} src={convertFileSrc(media.preview)} style={{ objectFit: preset.fit === 'pad' ? 'contain' : 'cover' }} controls controlsList="nofullscreen" disablePictureInPicture onTimeUpdate={e => setPosition(e.currentTarget.currentTime)} onSeeked={e => setPosition(e.currentTarget.currentTime)} onError={() => tasks.notify('error','Önizleme oynatılamadı. Videoyu yeniden içe aktarın.',`preview:${media.preview}`)}/> : <div className="empty">▧<strong>Hikâyen burada başlıyor.</strong><p>Videonu ekle, Türkçe altyazını oluştur.</p></div>}
-          {active && <div className="caption" style={{ bottom: preset.marginBottom * scale, fontSize: preset.fontSize * scale, color: preset.color, backgroundColor: `rgba(0,0,0,${preset.backgroundOpacity})`, WebkitTextStroke: `${2 * scale}px black`, padding: `${8*scale}px` }}>{active.text}</div>}
-        </div>
-        {media && <button className="preview-fullscreen" onClick={() => void toggleFullscreen()} aria-label={fullscreen ? 'Tam ekrandan çık' : 'Altyazıyla tam ekran önizle'}>{fullscreen ? 'Tam ekrandan çık (Esc)' : '⛶ Tam ekran'}</button>}
-        </div><p className="hint">{time(position)} / {time(media?.duration ?? 0)} · Önizleme yaklaşık; son çıktı libass ile işlenir.</p>
-      </section>
-      <section className="panel captions"><h2>04 <span>Altyazı listesi</span><small>{cues.length} blok</small></h2>
-        {alignment && <AlignmentNotice result={alignment} changed={script !== alignment.sourceText}/>}
-        <div className="cue-list">{!cues.length && <p className="hint">Oluşturduğun altyazılar burada görünür. Zamana tıklayarak videoda o bölüme gidebilirsin.</p>}{cues.map((cue,i) => <article key={cue.id} className={active?.id === cue.id ? 'cue active' : 'cue'}><button className="timestamp" onClick={() => seek(cue)}>{String(i+1).padStart(2,'0')}　{time(cue.start)} → {time(cue.end)}</button><CueWarning result={alignment} cue={cue}/><textarea aria-label={`Altyazı ${i+1}`} disabled={busy} value={cue.text} onChange={e => setCues(all => all.map(c => c.id === cue.id ? { ...c, text: e.target.value } : c))}/></article>)}</div>
         <div className="export"><h3>Dışa aktar</h3><p className="hint">MP4 · H.264 + AAC · 1080 × 1920</p><button className="primary" disabled={exportDisabled} onClick={() => void safely(() => exportFile('mp4'))}>Altyazılı videoyu kaydet</button><div className="row"><button disabled={exportDisabled} onClick={() => void safely(() => exportFile('srt'))}>SRT kaydet</button><button disabled={exportDisabled} onClick={() => void safely(() => exportFile('ass'))}>ASS kaydet</button></div></div>
-      </section>
+</div></section>
     </div>
+    <Splitter label="Zaman alanı yüksekliği" value={timelineHeight} min={120} max={400} horizontal reverse onChange={setTimelineHeight}/>
+    <section className="panel captions"><h2><span>Altyazı zamanları</span><small>{cues.length} blok · Çok kanallı timeline yakında</small></h2>        {alignment && <AlignmentNotice result={alignment} changed={script !== alignment.sourceText}/>}
+        <div className="cue-list">{!cues.length && <p className="hint">Oluşturduğun altyazılar burada görünür. Zamana tıklayarak videoda o bölüme gidebilirsin.</p>}{cues.map((cue,i) => <article key={cue.id} className={`${active?.id === cue.id ? 'cue active' : 'cue'}${selectedId === cue.id ? ' selected' : ''}`}><button className="timestamp" onClick={() => seek(cue)}>{String(i+1).padStart(2,'0')}　{time(cue.start)} → {time(cue.end)}</button><CueWarning result={alignment} cue={cue}/><textarea onFocus={() => setSelectedId(cue.id)} aria-label={`Altyazı ${i+1}`} disabled={busy} value={cue.text} onChange={e => setCues(all => all.map(c => c.id === cue.id ? { ...c, text: e.target.value } : c))}/></article>)}</div>
+</section>
     <TaskCenter/>
   </main>;
 }
