@@ -21,8 +21,8 @@ npm run tauri build -- --no-bundle
 1. Videoyu içe aktarın; yerel Base veya Small modelini seçin.
 2. **Metinle Eşleştir** modunda okuduğunuz metni yapıştırın veya **TXT dosyasından yükle** düğmesini kullanın.
 3. **Metni konuşmayla eşleştir** düğmesine basın.
-4. Raporun kelime zamanlarına tıklayıp şüpheli yerleri dinleyin. Metinler mevcut altyazı editöründen düzenlenebilir.
-5. Uyarılı bir sonuç için inceleme kutusu işaretlenmeden MP4/SRT/ASS kaydedilemez. Başarısız sonuç bu kutuyla geçilemez; önceki altyazılar değiştirilmez. Metni değiştirirseniz yeniden eşleştirin.
+4. Altyazı satırındaki uyarıları açın; zaman düğmesine tıklayıp şüpheli yerleri dinleyin. Metinler mevcut altyazı editöründen düzenlenebilir.
+5. Uyarılı geçerli sonuç doğrudan MP4/SRT/ASS olarak kaydedilebilir; inceleme kutusu yoktur. Başarısız sonuç dışa aktarılamaz; önceki altyazılar değiştirilmez. Metni değiştirirseniz yeniden eşleştirin.
 
 TXT: UTF-8 (BOM isteğe bağlı) veya BOM içeren UTF-16. Belirsiz kodlamalar tahmin edilmez; Türkçe harfler sessizce değiştirilemez. En fazla 120 KB dosya, 30.000 karakter / 3.000 boşlukla ayrılmış kelime ve 30 dakika video kabul edilir. Boşluk/satır düzeni altyazı blokları için tek boşluğa dönüşür; harfler, özel isimler ve noktalama kaynak metinden aynen alınır. ASS'nin özel kontrol işaretleri mevcut güvenli dışa aktarma kurallarına tabidir.
 
@@ -48,13 +48,13 @@ Bağımsız ASR karşılaştırması `Ronaldo` + `'nun` gibi ayrı model tokenla
 
 Şu durumlar inceleme uyarısı: 40 ms altı kelime, `max(1.8 sn, medyan kelime süresi × 4)` üstü süre, akustik olasılığın 0.2 altında/eksik olması, bağımsız tanımanın doğrulayamadığı kelimeler ve ek/farklı konuşma. Karşılaştırma Türkçe İ/I kurallarını ve noktalama temizliğini yalnızca karşılaştırma anahtarında uygular; metin çıktısını değiştirmez. Tekrarlanan kelimeler sırayla eşlenir, zaman farkı da kontrol edilir.
 
-Bağımsız ASR de yanılabilir. Özellikle futbolcu isimleri, çok gürültülü tribün sesi, müzik, okumadaki tekrarlar veya konuşmayla farklılaşan metin uyarı/hata üretebilir. Görünen doğrulama oranı **kalibre edilmiş güven skoru değildir**. Atlanmış kelime ile ASR hatasını otomatik olarak kesin ayırdığımız iddia edilmez. Uyarı onayı zamanları düzeltmez; kullanıcı ilgili bölümü dinleyerek kararı verir. Düşük oranlı tamamen farklı metin engellenir; çok kısa metinlerde kontrol daha katı olabilir.
+Bağımsız ASR de yanılabilir. Özellikle futbolcu isimleri, çok gürültülü tribün sesi, müzik, okumadaki tekrarlar veya konuşmayla farklılaşan metin uyarı/hata üretebilir. Görünen doğrulama oranı **kalibre edilmiş güven skoru değildir**. Atlanmış kelime ile ASR hatasını otomatik olarak kesin ayırdığımız iddia edilmez. Uyarı gösterimi zamanları düzeltmez; kullanıcı ilgili bölümü dinleyerek kararı verir. Düşük oranlı tamamen farklı metin engellenir; çok kısa metinlerde kontrol daha katı olabilir.
 
 ## Oluşturmama sorununun düzeltmesi
 
 Kullanıcının 87 kelimelik gerçek örneğinde eski karşılaştırma ayrı ASR eklerini eksik kelime sayıyor, ayrıca tek sıfır süreli kelime tüm sonucu engelliyordu. Yerel önizleme sesinde hata yeniden üretildi. Kelime sınırı karşılaştırması ve kısa akustik yeniden hizalama sonrasında 87/87 kelime, 57 bağımsız doğrulama ve kullanılabilir altyazı blokları elde edildi (`needs_review`); kaynak yazım aynen korundu. SRT/ASS ve 1080×1920 sesli MP4 export ayrıca test edildi. Kullanıcı metni/video örneği Git'e eklenmez.
 
-Durum/hatalar artık sayfanın üstündeki görünür alanda, rapora erişim düğmesiyle gösterilir. Son motor denemesinin özeti `.cache/diagnostics/last-alignment.json` altında tutulur: model, kelime sayıları, durum ve hata kodları. Metin/video içeriği kaydedilmez; her deneme önceki kaydı değiştirir. 23 Python testi, 6 arayüz mantık testi ve gerçek ses/hız/yanlış metin/sessizlik regresyonları geçmiştir.
+Durum ve hatalar İşlemler panelinde gösterilir. Eşleştirme uyarıları altyazı editöründe ve ilgili satırlarda bulunur; ayrı alt rapor kaldırılmıştır. Son motor denemesinin özeti `.cache/diagnostics/last-alignment.json` altında tutulur: model, kelime sayıları, durum ve hata kodları. Metin/video içeriği kaydedilmez; her deneme önceki kaydı değiştirir. 23 Python testi, 6 arayüz mantık testi ve gerçek ses/hız/yanlış metin/sessizlik regresyonları geçmiştir.
 
 ## Tekrarlanabilir testler
 

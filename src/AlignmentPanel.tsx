@@ -1,4 +1,5 @@
-import type { AlignmentResult } from './alignment';
+import type { Cue } from './types';
+import { cueWarnings, type AlignmentResult } from './alignment';
 
 const seconds = (value: number | null) => value === null ? '—' : `${value.toFixed(2)} sn`;
 
@@ -14,27 +15,17 @@ export function AlignmentInput({ text, onChange, onLoad }: {
   </div>;
 }
 
-export function AlignmentReport({ result, reviewed, onReview, onSeek, busy, changed }: {
-  result: AlignmentResult; reviewed: boolean; onReview: (value: boolean) => void;
-  onSeek: (time: number) => void; busy: boolean; changed: boolean;
-}) {
-  return <section className={`alignment-report ${result.status}`} aria-label="Eşleştirme raporu">
-    <strong>{result.status === 'failed' ? 'Eşleştirme başarısız — uygulanmadı' : result.status === 'needs_review' ? 'Eşleştirme inceleme gerektiriyor' : 'Metin eşleştirildi'}</strong>
-    <p>{result.summary.timed}/{result.summary.total} kelime zamanlandı · bağımsız tanıma doğrulaması %{Math.round(result.coverage * 100)}</p>
-    <p className="hint">Bu oran bir doğruluk garantisi değildir. İsimler tanıma hatası nedeniyle uyarı alabilir; şüpheli bölümleri dinleyin.</p>
-    {result.status === 'failed' && <p>Önceki altyazılar korunuyor. Metni veya modeli değiştirip yeniden deneyin; bu sonuç dışa aktarılamaz.</p>}
-    {changed && <p className="error">Seslendirme metni değişti. Yeni metni yeniden eşleştirin.</p>}
-    {result.issues.filter(i => i.wordIndex === null).map((issue,i) => <p key={i}>{issue.message}</p>)}
-    <details open={result.status !== 'ok'}><summary>Kelime zamanları ve uyarılar</summary>
-      <div className="alignment-words"><table><thead><tr><th>Kelime</th><th>Başlangıç / bitiş</th><th>Kontrol</th></tr></thead><tbody>
-        {result.alignedWords.map(word => <tr key={word.index} className={word.issues.length ? 'suspect' : ''}>
-          <td>{word.index + 1}. {word.text}</td><td><button disabled={word.start === null} onClick={() => word.start !== null && onSeek(word.start)}>{seconds(word.start)} → {seconds(word.end)}</button></td>
-          <td>{result.issues.filter(i => i.wordIndex === word.index).map(i => i.message).join(' ') || 'Uyarı yok'}</td>
-        </tr>)}
-      </tbody></table></div>
-    </details>
-    {result.extraSpeech.length > 0 && <details><summary>Konuşmada farklı / ek algılanan kelimeler</summary><p>{result.extraSpeech.map((w,i) => <button className="heard-word" key={i} onClick={() => onSeek(w.start)}>{w.text.trim()} ({seconds(w.start)})</button>)}</p></details>}
-    {result.status === 'needs_review' && <label className="review-check"><input type="checkbox" disabled={busy || changed} checked={reviewed} onChange={e => onReview(e.target.checked)}/> Şüpheli bölümleri dinledim; bu zamanlamalarla dışa aktarmayı onaylıyorum.</label>}
-    <p className="hint">Rapor ilk hizalamaya aittir; altyazı metnini düzenlemek zamanlama uyarılarını ortadan kaldırmaz.</p>
-  </section>;
+export function AlignmentNotice({ result, changed }: { result: AlignmentResult; changed: boolean }) {
+  if (result.status === 'ok' && !changed) return null;
+  return <details className="alignment-notice"><summary>⚠ {changed ? 'Kaynak metin değişti' : result.status === 'failed' ? 'Eşleştirme uygulanmadı' : 'Şüpheli eşleşmeler var'}</summary>
+    <p>{changed ? 'Yeni metni yeniden eşleştirin.' : result.status === 'failed' ? 'Önceki altyazılar korundu. Metni/modeli değiştirip yeniden deneyin.' : 'İsterseniz işaretli altyazıları düzenleyebilir veya doğrudan çıktı alabilirsiniz.'}</p>
+    {result.issues.filter(i=>i.wordIndex===null).map((issue,i)=><p key={i}>{issue.message}</p>)}
+  </details>;
+}
+export function CueWarning({ result, cue }: { result: AlignmentResult | undefined; cue: Cue }) {
+  const words = cueWarnings(result, cue);
+  if (!words.length || !result) return null;
+  return <details className="cue-warning"><summary aria-label="Bu altyazının eşleştirme uyarıları">⚠ Uyarı</summary>
+    {words.map(word=><p key={word.index}><strong>{word.text}</strong> · {seconds(word.start)}–{seconds(word.end)}<br/>{result.issues.filter(i=>i.wordIndex===word.index).map(i=>i.message).join(' ')}</p>)}
+  </details>;
 }

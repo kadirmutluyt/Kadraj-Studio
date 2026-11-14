@@ -14,9 +14,14 @@ export interface AlignmentResult {
   summary: { total: number; timed: number; confirmed: number };
 }
 
-export function canExportAlignment(result: AlignmentResult | undefined, reviewed: boolean, text: string): boolean {
+export function canExportAlignment(result: AlignmentResult | undefined, text: string): boolean {
   if (!result) return true; // Existing automatic transcription flow.
-  return result.status !== 'failed' && text === result.sourceText && (result.status === 'ok' || reviewed);
+  return result.status !== 'failed' && text === result.sourceText;
+}
+
+export function cueWarnings(result: AlignmentResult | undefined, cue: Cue): AlignmentWord[] {
+  if (!result || result.status === 'failed') return [];
+  return result.alignedWords.filter(word => word.issues.length > 0 && word.start !== null && word.end !== null && word.start < cue.end && word.end > cue.start);
 }
 
 export function alignmentMessage(result: AlignmentResult): string {
@@ -25,6 +30,6 @@ export function alignmentMessage(result: AlignmentResult): string {
     return `Altyazı oluşturulamadı: ${reasons.join(' ') || 'Eşleştirme doğrulanamadı.'} (${result.summary.timed}/${result.summary.total} kelime zamanlandı.)`;
   }
   return result.status === 'needs_review'
-    ? `${result.cues.length} altyazı bloğu oluşturuldu. Şüpheli eşleşmeleri rapordan dinleyip dışa aktarma onayı verin.`
+    ? `${result.cues.length} altyazı bloğu oluşturuldu. Şüpheli eşleşmeler altyazıların yanında işaretlendi.`
     : `${result.cues.length} altyazı bloğu oluşturuldu.`;
 }

@@ -4,7 +4,7 @@ Windows için ücretsiz, yerel Türkçe altyazı MVP'si. React + TypeScript + Vi
 
 ## Şu anki durum
 
-**Otomatik altyazı ve metinle eşleştirme motorları uçtan uca test edildi; Windows release EXE derlemesi geçti.** Kullanıcı Rust/MSVC/SDK kurulumunu tamamlayıp önceki uygulamayı çalıştırdı. Yeni sürüm `src-tauri/target/release/kadraj-studio.exe` konumunda. Bu EXE geliştirme klasöründeki Python/FFmpeg bağımlılıklarını kullanır; tek başına taşınabilir paket değildir.
+**Otomatik altyazı ve metinle eşleştirme motorları uçtan uca test edildi; Windows release EXE derlemesi geçti.** Kullanıcı Rust/MSVC/SDK kurulumunu tamamlayıp önceki uygulamayı çalıştırdı. Önceki derleme `src-tauri/target/release/kadraj-studio.exe` konumunda. İşlem takibi güncellemesi için yeni EXE üretilmedi; kaynak kodu kullanmak için `npm run tauri dev` çalıştırın. Bu EXE geliştirme klasöründeki Python/FFmpeg bağımlılıklarını kullanır; tek başına taşınabilir paket değildir.
 
 - MP4/MOV/MKV okuma, süre/çözünürlük/FPS, H.264 önizleme üretimi: gerçek FFmpeg testleri geçti.
 - Kelime zamanlarını onarma, 2/3 kelimelik bloklar, noktalama/duraklama sınırları: test edildi.
@@ -54,7 +54,7 @@ npm run tauri build -- --no-bundle
 
 1. Videoyu içe aktarın. Orijinal dosya değiştirilmez; oynatma için `.cache/previews` altında uyumlu MP4 hazırlanır. Büyük videolarda bu aşama zaman/disk alanı gerektirir.
 2. Model seçip **Seçilen modeli indir** düğmesine basın. Tiny hızlı deneme, Base varsayılan, Small daha ağır seçenektir. İlk indirme yalnızca model dosyalarını alır; video göndermez. Önbellek `.cache/models` altındadır.
-3. **Otomatik (Whisper)** modunda **Türkçe altyazı oluştur** düğmesine basın. Alternatif olarak **Metinle Eşleştir** modunu seçip seslendirme metnini yapıştırın/TXT yükleyin ve **Metni konuşmayla eşleştir** düğmesine basın. CPU/int8, Türkçe dil ve kelime zamanları kullanılır; model bulunamazsa otomatik indirme yerine hata gösterilir. Yeni modda hatalı sonuç uygulanmaz, uyarılı sonuçlar dışa aktarmadan önce inceleme onayı ister.
+3. **Otomatik (Whisper)** modunda **Türkçe altyazı oluştur** düğmesine basın. Alternatif olarak **Metinle Eşleştir** modunu seçip seslendirme metnini yapıştırın/TXT yükleyin ve **Metni konuşmayla eşleştir** düğmesine basın. CPU/int8, Türkçe dil ve kelime zamanları kullanılır; model bulunamazsa otomatik indirme yerine hata gösterilir. Yeni modda hatalı sonuç uygulanmaz, uyarılı sonuçlar altyazı satırlarında gösterilir ve zorunlu onay olmadan dışa aktarılabilir.
 4. Listedeki metinleri düzenleyin; zaman düğmesi videoyu ilgili noktaya taşır. 2/3 kelime yeniden gruplaması ilk ASR kelimelerinden çalışır, metin düzenlemelerini kaldıracağı için onay ister.
 5. Kadraj Yellow boyutunu, siyah arka plan opaklığını ve alt boşluğunu ayarlayın. Varsayılan sarı `#FFD700`, Arial Bold, 56 px, %15 siyah kutu, 2 px siyah outline, 300 px alt boşluktur. Tek kaynak preset `presets/kadraj-yellow.json`.
 6. MP4, SRT veya ASS kaydedin. MP4 **1080×1920**, H.264/yuv420p ve varsa AAC ses içerir. Varsayılan **siyah dolgu** oranı korur; **merkezden kırp** kenarları keserek alanı doldurur. Futbol topu/oyuncu takibi yapılmaz. Sessiz kaynaklara yapay ses eklenmez.
@@ -69,7 +69,7 @@ npm run build
 npm run test:ui
 ```
 
-18 Python testi; eski motorun 8 regresyon testi ve 10 metin hizalama testi. Ayrıca 4 dışa aktarma koruma testi. Zaman onarımı, gruplama, ASS güvenliği, isim/noktalama korunması, geçersiz/eksik zamanlar, farklı hızlar, yanlış metin, TXT kodlaması ve gerçek FFmpeg dışa aktarmayı kapsar. Birim testleri model indirmez. Yeni modun gerçek Türkçe ses/hız/sessizlik test komutları [metin eşleştirme belgesinde](docs/text-alignment.md).
+27 Python testi ve 16 TypeScript mantık testi. Merkezi görev durumları, bildirim tekilleştirme, sınırlı geçmiş, model doğrulama, başarısız işlemler ve gerçek FFmpeg ilerlemesi de kapsanır. Zaman onarımı, gruplama, ASS güvenliği, isim/noktalama korunması, geçersiz/eksik zamanlar, farklı hızlar, yanlış metin, TXT kodlaması ve gerçek FFmpeg dışa aktarmayı kapsar. Birim testleri model indirmez. Yeni modun gerçek Türkçe ses/hız/sessizlik test komutları [metin eşleştirme belgesinde](docs/text-alignment.md).
 
 Gerçek konuşma tanıma smoke testi:
 
@@ -107,8 +107,12 @@ Gerekirse `KADRAJ_PYTHON`, `KADRAJ_FFMPEG`, `KADRAJ_FFPROBE` ortam değişkenler
 
 ## Sonraki doğrulama kapısı
 
-Native release derlemesi geçti. Yeni EXE'de iki mod arasında geçiş, TXT seçimi, kelime raporundan seek, uyarı onayı, başarısız sonuçta önceki altyazıların korunması ve MP4/SRT/ASS kaydetme akışları Windows üzerinde elle doğrulanmalı. Otomatik motor testleri bu UI kontrolünün yerine geçmez.
+Native release derlemesi geçti. Yeni EXE'de iki mod arasında geçiş, TXT seçimi, altyazı satırından seek, satır uyarıları, başarısız sonuçta önceki altyazıların korunması ve MP4/SRT/ASS kaydetme akışları Windows üzerinde elle doğrulanmalı. Otomatik motor testleri bu UI kontrolünün yerine geçmez.
 
 ## Sürüm kaynakları
 
 14 Kasım 2026 tarihinde npm/PyPI üzerinden doğrulanan doğrudan sürümler: React 19.3.1, Vite 8.3.8, Tauri CLI 2.12.4, faster-whisper 1.2.1. FFmpeg 8.1.2 kullanıldı. [Vite Node gereksinimleri](https://vite.dev/guide/), [faster-whisper resmi paket bilgisi](https://pypi.org/project/faster-whisper/), [Tauri dialog API](https://v2.tauri.app/plugin/dialog/).
+
+## İşlem takibi
+
+İşlemler paneli aşama, gerçek ilerleme, hata ayrıntısı ve çıktı konumu/boyutunu gösterir. Son 40 görev ve bildirim yerel saklanır. Aynı anda tek işlem çalışır; doğrulanmamış çıktıya başarı verilmez. Model indirmesinde güvenilir byte ilerlemesi yoksa belirsiz gösterge kullanılır. [Mimari ve doğrulama ayrıntıları](docs/tasks.md).
