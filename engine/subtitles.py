@@ -1,8 +1,9 @@
 import math
 import re
+import json
+from pathlib import Path
 
-DEFAULT = dict(name='Kadraj Yellow', color='#FFD700', fontSize=56,
-               backgroundOpacity=0.15, wordsPerBlock=3, marginBottom=300, fit='pad')
+DEFAULT = json.loads((Path(__file__).resolve().parent.parent/'presets/kadraj-yellow.json').read_text(encoding='utf-8'))
 
 
 def number(value, fallback):

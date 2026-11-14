@@ -3,9 +3,13 @@ from pathlib import Path
 import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch, Mock
+from types import SimpleNamespace
+import sys
 
 from engine.subtitles import ass, group_words, repair_words, settings, stamp, validate_cues
 from engine.media import export, preview, probe
+from engine.transcribe import transcribe
 
 
 class SubtitleTests(unittest.TestCase):
@@ -34,6 +38,23 @@ class SubtitleTests(unittest.TestCase):
         self.assertEqual(stamp(59.9996),'00:01:00,000')
         self.assertEqual(settings({'backgroundOpacity':2})['backgroundOpacity'],1)
 
+    def test_empty_and_invalid_groups(self):
+        self.assertEqual(group_words([],2),[])
+        self.assertEqual(repair_words([dict(start=0,end=0,text='')],0),[])
+        with self.assertRaises(ValueError): group_words([],4)
+        with self.assertRaises(ValueError): settings({'color':'red'})
+
+    def test_asr_offline_contract(self):
+        engine=Mock()
+        engine.transcribe.return_value=(iter([SimpleNamespace(start=0,end=1,text='Güzel gol!',words=None)]),None)
+        factory=Mock(return_value=engine)
+        with patch.dict(sys.modules,{'faster_whisper':SimpleNamespace(WhisperModel=factory)}), patch('engine.transcribe.probe',return_value=dict(path='match.mp4',duration=2,hasAudio=True)):
+            result=transcribe('match.mp4','tiny','cache',2,lambda *args:None)
+        self.assertTrue(factory.call_args.kwargs['local_files_only'])
+        self.assertEqual(engine.transcribe.call_args.kwargs['language'],'tr')
+        self.assertTrue(engine.transcribe.call_args.kwargs['word_timestamps'])
+        self.assertEqual(result['cues'][0]['text'],'Güzel gol!')
+
 
 class MediaTests(unittest.TestCase):
     def test_actual_video_preview_and_all_exports(self):
@@ -49,6 +70,10 @@ class MediaTests(unittest.TestCase):
             meta=preview(source,folder/'cache',report)
             self.assertTrue(Path(meta['preview']).is_file())
             self.assertEqual(meta['fps'],25)
+            for suffix in ('mp4','mov'):
+                variant=folder/('input.'+suffix)
+                subprocess.run(['ffmpeg','-v','error','-i',str(source),'-c','copy',str(variant)],check=True,capture_output=True)
+                self.assertTrue(Path(preview(variant,folder/'cache',report)['preview']).is_file())
             for kind in ('srt','ass','mp4'):
                 output=folder/('çıktı.'+kind)
                 export(source,output,cues,{},kind,report)
@@ -57,10 +82,23 @@ class MediaTests(unittest.TestCase):
                     info=probe(output)
                     self.assertEqual((info['width'],info['height']),(1080,1920))
                     self.assertTrue(info['hasAudio'])
+                    streams=json.loads(subprocess.check_output(['ffprobe','-v','error','-show_streams','-of','json',str(output)]))['streams']
+                    self.assertEqual([s['codec_name'] for s in streams],['h264','aac'])
                 else: self.assertIn('İşte güzel gol!',output.read_text(encoding='utf-8-sig'))
             export(source,folder/'crop.mp4',cues,{'fit':'crop'},'mp4',report)
             self.assertTrue(progress)
             with self.assertRaises(ValueError): export(source,source,cues,{},'mp4',report)
+
+    def test_failed_export_preserves_target_and_cleans_staging(self):
+        root=Path(__file__).resolve().parent.parent/'test-output'
+        root.mkdir(exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=root) as folder:
+            target=Path(folder)/'existing.mp4'
+            target.write_bytes(b'original')
+            with patch('engine.media.probe',return_value=dict(path=str(Path(folder)/'source.mp4'),duration=1)), patch('engine.media.ffmpeg',side_effect=RuntimeError('failed')):
+                with self.assertRaises(RuntimeError): export('source',target,[dict(start=0,end=1,text='test')],{},'mp4',lambda *a:None)
+            self.assertEqual(target.read_bytes(),b'original')
+            self.assertEqual(len(list(Path(folder).iterdir())),1)
 
 
 if __name__=='__main__': unittest.main()

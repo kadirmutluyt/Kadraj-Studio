@@ -4,6 +4,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 import uuid
+import math
 
 from engine.subtitles import ass, settings, srt, validate_cues
 
@@ -27,7 +28,7 @@ def probe(path):
         raise ValueError('Video akışı bulunamadı')
     num, den = map(float, video.get('avg_frame_rate', '0/1').split('/'))
     duration = float(data['format'].get('duration') or video.get('duration') or 0)
-    if duration <= 0:
+    if not math.isfinite(duration) or duration <= 0:
         raise ValueError('Video süresi okunamadı')
     return dict(path=str(path), duration=duration, width=video['width'], height=video['height'], fps=num/den if den else 0, hasAudio=any(s['codec_type']=='audio' for s in data['streams']))
 

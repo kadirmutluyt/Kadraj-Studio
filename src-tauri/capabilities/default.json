@@ -1,1 +1,1 @@
-{"identifier":"default","description":"Main local editor window","windows":["main"],"permissions":["core:default","dialog:allow-open","dialog:allow-save","dialog:allow-confirm"]}
+{"identifier":"default","description":"Main local editor window","windows":["main"],"permissions":["core:default","dialog:allow-open","dialog:allow-save","dialog:allow-message"]}

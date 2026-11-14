@@ -29,6 +29,12 @@ export default function App() {
     return () => observer.disconnect();
   }, []);
 
+  useEffect(() => {
+    if (!isTauri()) return;
+    const subscription = listen<string>('close-blocked', e => setMessage(e.payload));
+    return () => { void subscription.then(stop => stop()); };
+  }, []);
+
   async function task<T>(request: Record<string, unknown>): Promise<T | undefined> {
     if (lock.current) return;
     lock.current = true; setBusy(true); setError(''); setProgress(0); setMessage('İşlem başlatılıyor…');
