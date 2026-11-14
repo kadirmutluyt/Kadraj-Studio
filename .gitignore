@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.venv/
+.tools/
+.cache/
+__pycache__/
+*.pyc
+src-tauri/target/
+test-output/
+*.log
