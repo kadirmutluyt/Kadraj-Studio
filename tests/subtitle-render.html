@@ -1,0 +1,16 @@
+<!doctype html><meta charset="utf-8"><title>Subtitle parity tests</title><canvas width="270" height="480"></canvas><pre id="result"></pre>
+<script type="module">
+import {drawSubtitle} from '/src/subtitles/layout.ts';
+const canvas=document.querySelector('canvas'),ctx=canvas.getContext('2d',{willReadFrequently:true});
+window.runTests=async()=>{
+ const cases=await(await fetch('/test-output/subtitle-render/fixtures.json')).json(),results=[];
+ for(const item of cases){ctx.fillStyle='black';ctx.fillRect(0,0,270,480);drawSubtitle(ctx,item.cue,item.style,item.time,.25);
+  const actual=ctx.getImageData(0,0,270,480).data,expected=new Uint8Array(await(await fetch('/test-output/subtitle-render/'+item.name+'.rgba')).arrayBuffer());
+  let error=0;for(let i=0;i<actual.length;i++)if(i%4!==3)error+=Math.abs(actual[i]-expected[i]);
+  const bounds=data=>{let minX=270,minY=480,maxX=0,maxY=0;for(let i=0;i<270*480;i++)if(data[i*4]>60&&data[i*4+1]>50){const x=i%270,y=Math.floor(i/270);minX=Math.min(minX,x);maxX=Math.max(maxX,x);minY=Math.min(minY,y);maxY=Math.max(maxY,y);}return [minX,minY,maxX,maxY];};
+  const a=bounds(actual),b=bounds(expected),delta=Math.max(...a.map((n,i)=>Math.abs(n-b[i]))),mae=error/(270*480*3);
+  results.push({name:item.name,mae,boundsDelta:delta});if(delta>8||mae>5)throw Error(JSON.stringify(results));
+ }
+ const result={status:'passed',subtitleComparisons:results};document.querySelector('#result').textContent=JSON.stringify(result);return result;
+};
+</script>

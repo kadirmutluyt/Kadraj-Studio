@@ -25,6 +25,9 @@ def main():
     progress = Reporter(send, request.get('taskId'))
     if action == 'import':
         result = preview(request['path'], Path(request['cache'])/'previews', progress)
+    elif action == 'fonts':
+        from engine.fonts import families
+        result = dict(fonts=families())
     elif action == 'download':
         result = download(request['model'], request['cache'], progress)
     elif action == 'transcribe':

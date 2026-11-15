@@ -89,6 +89,8 @@ def export(path, output, cues, raw, kind, emit, effects=None):
     if not cues:
         raise ValueError('Önce altyazı oluşturun')
     s = settings(raw)
+    from engine.subtitle_styles import advanced_ass
+    render_ass = lambda: advanced_ass(cues,raw.get('subtitleStyle')) if raw and raw.get('subtitleStyle') else ass(cues,s)
     target = Path(output).resolve()
     if kind not in ('mp4', 'ass', 'srt') or target.suffix.lower() != '.' + kind:
         raise ValueError('Çıktı uzantısı seçilen biçimle eşleşmeli')
@@ -99,9 +101,9 @@ def export(path, output, cues, raw, kind, emit, effects=None):
         work = Path(folder)
         staged = work / ('output.' + kind)
         if kind in ('ass', 'srt'):
-            staged.write_text(ass(cues,s) if kind == 'ass' else srt(cues), encoding='utf-8-sig')
+            staged.write_text(render_ass() if kind == 'ass' else srt(cues), encoding='utf-8-sig')
         else:
-            (work/'captions.ass').write_text(ass(cues,s), encoding='utf-8-sig')
+            (work/'captions.ass').write_text(render_ass(), encoding='utf-8-sig')
             graph = video_filters(s['fit'], effects, work, meta['duration']) + ',ass=captions.ass'
             ffmpeg(['-i', meta['path'], '-map', '0:v:0', '-map', '0:a:0?', '-vf', graph, '-c:v', 'libx264', '-threads:v', '2', '-preset', 'fast', '-crf', '20', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', str(staged)], meta['duration'], emit, cwd=work)
         report(emit, 'verifying', 'Çıktı dosyası doğrulanıyor')

@@ -71,7 +71,7 @@ def validate_cues(cues, duration):
             raise ValueError('Altyazı zamanları geçersiz, çakışıyor veya metin boş')
         if len(text) > 2000:
             raise ValueError('Altyazı metni çok uzun')
-        result.append(dict(start=a, end=b, text=text))
+        result.append(dict(start=a, end=b, text=text, **{k:cue[k] for k in ('style','words','layout') if k in cue}))
         end = b
     return result
 
