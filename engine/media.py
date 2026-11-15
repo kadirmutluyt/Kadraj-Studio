@@ -38,7 +38,7 @@ def ffmpeg(args, duration, emit, cwd=None):
     report(emit, 'rendering', 'Video işleniyor', fraction(0, duration))
     (Path(__file__).resolve().parent.parent/'.cache').mkdir(exist_ok=True)
     with tempfile.TemporaryFile(dir=cwd or Path(__file__).resolve().parent.parent/'.cache') as err:
-        p = subprocess.Popen([executable('ffmpeg'), '-hide_banner', '-nostdin', '-y', *args, '-progress', 'pipe:1', '-nostats'], stdout=subprocess.PIPE, stderr=err, text=True, encoding='utf-8', errors='replace', cwd=cwd, creationflags=FLAGS)
+        p = subprocess.Popen([executable('ffmpeg'), '-hide_banner', '-nostdin', '-y', '-threads', '2', '-filter_threads', '2', *args, '-progress', 'pipe:1', '-nostats'], stdout=subprocess.PIPE, stderr=err, text=True, encoding='utf-8', errors='replace', cwd=cwd, creationflags=FLAGS)
         try:
             for line in p.stdout:
                 if line.startswith('out_time_us='):
@@ -66,12 +66,17 @@ def preview(path, cache, emit):
     cache.mkdir(parents=True, exist_ok=True)
     target = cache / (uuid.uuid4().hex + '.mp4')
     try:
-        ffmpeg(['-i', meta['path'], '-map', '0:v:0', '-map', '0:a:0?', '-vf', "scale=w='min(960,iw)':h='min(960,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2,setsar=1", '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '25', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-movflags', '+faststart', str(target)], meta['duration'], emit)
+        ffmpeg(['-i', meta['path'], '-map', '0:v:0', '-map', '0:a:0?', '-vf', "scale=w='min(960,iw)':h='min(960,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2,setsar=1", '-c:v', 'libx264', '-threads:v', '2', '-preset', 'ultrafast', '-crf', '25', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-movflags', '+faststart', str(target)], meta['duration'], emit)
         report(emit, 'verifying', 'Önizleme doğrulanıyor')
         probe(target)
     except Exception:
         target.unlink(missing_ok=True)
         raise
+    # Only app-owned UUID proxies; never touch source/user-named media.
+    owned = sorted((p for p in cache.glob('*.mp4') if len(p.stem)==32 and all(c in '0123456789abcdef' for c in p.stem)), key=lambda p:p.stat().st_mtime, reverse=True)
+    for old in owned[2:]:
+        try: old.unlink()
+        except OSError: pass  # An old WebView decoder may still hold the file.
     return {**meta, 'preview': str(target.resolve())}
 
 
@@ -98,7 +103,7 @@ def export(path, output, cues, raw, kind, emit, effects=None):
         else:
             (work/'captions.ass').write_text(ass(cues,s), encoding='utf-8-sig')
             graph = video_filters(s['fit'], effects, work, meta['duration']) + ',ass=captions.ass'
-            ffmpeg(['-i', meta['path'], '-map', '0:v:0', '-map', '0:a:0?', '-vf', graph, '-c:v', 'libx264', '-preset', 'fast', '-crf', '20', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', str(staged)], meta['duration'], emit, cwd=work)
+            ffmpeg(['-i', meta['path'], '-map', '0:v:0', '-map', '0:a:0?', '-vf', graph, '-c:v', 'libx264', '-threads:v', '2', '-preset', 'fast', '-crf', '20', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', str(staged)], meta['duration'], emit, cwd=work)
         report(emit, 'verifying', 'Çıktı dosyası doğrulanıyor')
         size = verify_output(staged, kind, meta)
         report(emit, 'saving', 'Doğrulanan çıktı kaydediliyor')
@@ -143,7 +148,7 @@ def effects_preview(path, cache, raw, effects, emit):
     try:
         with tempfile.TemporaryDirectory(prefix='effect-work-', dir=cache) as folder:
             graph = video_filters(s['fit'], effects, folder, meta['duration'], 540, 960)
-            ffmpeg(['-i', meta['path'], '-map', '0:v:0', '-map', '0:a:0?', '-vf', graph, '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '20', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-movflags', '+faststart', str(target)], meta['duration'], emit, cwd=folder)
+            ffmpeg(['-i', meta['path'], '-map', '0:v:0', '-map', '0:a:0?', '-vf', graph, '-c:v', 'libx264', '-threads:v', '2', '-preset', 'ultrafast', '-crf', '20', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-movflags', '+faststart', str(target)], meta['duration'], emit, cwd=folder)
         report(emit, 'verifying', 'Efekt önizlemesi doğrulanıyor')
         info = probe(target)
         if (info['width'], info['height']) != (540,960) or abs(info['duration']-meta['duration']) > max(1,meta['duration']*.02) or (meta['hasAudio'] and not info['hasAudio']):

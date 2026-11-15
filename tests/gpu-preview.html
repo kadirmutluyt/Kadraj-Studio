@@ -1,0 +1,69 @@
+<!doctype html><meta charset="utf-8"><title>Kadraj GPU regression</title>
+<video id="video" muted crossorigin="anonymous" src="/test-output/gpu-preview/source.mp4" style="width:135px"></video>
+<canvas id="gpu"></canvas><pre id="result">Running</pre>
+<script type="module">
+import {EffectGPU} from '/src/effects/gpu.ts';
+import {LivePreview} from '/src/effects/live.ts';
+import {particles} from '/src/effects/particles.ts';
+const video=document.querySelector('video'),canvas=document.querySelector('canvas');
+const delay=ms=>new Promise(r=>setTimeout(r,ms));
+const assert=(ok,message)=>{if(!ok)throw Error(message);};
+const seek=async t=>{if(Math.abs(video.currentTime-t)<.001)return;const p=new Promise(r=>video.addEventListener('seeked',r,{once:true}));video.currentTime=t;await p;};
+window.runTests=async()=>{
+  if(video.readyState<2)await new Promise(r=>video.addEventListener('loadeddata',r,{once:true}));
+  const fixtures=await (await fetch('/test-output/gpu-preview/fixtures.json')).json();
+  const seed=await particles('dust-fixture');
+  assert(seed.every((p,i)=>Object.keys(p).every(k=>Math.abs(p[k]-fixtures.particles[i][k])<1e-10)),'Python particle seeds differ');
+  let gpu=new EffectGPU(canvas);
+  const gl=gpu.gl,info=gl.getExtension('WEBGL_debug_renderer_info');
+  const result={renderer:info?gl.getParameter(info.UNMASKED_RENDERER_WEBGL):gl.getParameter(gl.RENDERER),baseline:fixtures.baseline,comparisons:[]};
+  const small=document.createElement('canvas');small.width=270;small.height=480;const ctx=small.getContext('2d',{willReadFrequently:true});
+  for(const test of fixtures.cases){
+    const path='/test-output/gpu-preview/'+test.source;
+    if(!video.src.endsWith(path)){video.src=path;await new Promise(r=>video.addEventListener('loadeddata',r,{once:true}));}
+    await seek(test.time);let failure;gpu.prepare(test.effects,()=>{},e=>failure=e);await delay(40);if(failure)throw failure;
+    gpu.draw(video,test.effects,'high',test.fit,test.time);
+    ctx.drawImage(canvas,0,0,270,480);const actual=ctx.getImageData(0,0,270,480).data;
+    const reference=new Uint8Array(await (await fetch(`/test-output/gpu-preview/${test.name}.rgba`)).arrayBuffer());
+    let sum=0,large=0;for(let i=0;i<actual.length;i++){if(i%4===3)continue;const d=Math.abs(actual[i]-reference[i]);sum+=d;if(d>35)large++;}
+    const mae=sum/(270*480*3),largeFraction=large/(270*480*3);
+    result.comparisons.push({name:test.name,mae,largeFraction});assert(mae<7 && largeFraction<.04,`${test.name}: MAE ${mae}, large ${largeFraction}`);
+  }
+  video.src='/test-output/gpu-preview/source.mp4';await new Promise(r=>video.addEventListener('loadeddata',r,{once:true}));
+  // Exercise all real resolutions, stack disable and context lifetime.
+  for(const [q,w,h] of [['low',270,480],['balanced',540,960],['high',720,1280]]){gpu.draw(video,fixtures.cases[2].effects,q,'pad');assert(canvas.width===w&&canvas.height===h,'quality did not resize targets');}
+  const latencies=[];
+  for(let i=0;i<20;i++){const effects=structuredClone(fixtures.cases[2].effects);effects[0].parameters.intensity=i/20;const start=performance.now();gpu.draw(video,effects,'balanced','pad');gl.finish();latencies.push(performance.now()-start);}
+  result.synchronousGpuDrawMs={min:Math.min(...latencies),mean:latencies.reduce((a,b)=>a+b)/20,max:Math.max(...latencies)};
+  gpu.dispose();gpu=null;
+  // Track actual allocations/deletions and draw calls, rather than infer leaks from heap alone.
+  const counts={Texture:0,Buffer:0,Framebuffer:0,Program:0,Shader:0,VertexArray:0};let draws=0;
+  for(const name of Object.keys(counts)){const create=gl['create'+name].bind(gl),remove=gl['delete'+name].bind(gl);gl['create'+name]=(...args)=>{const value=create(...args);if(value)counts[name]++;return value;};gl['delete'+name]=value=>{if(value)counts[name]--;remove(value);};}
+  const draw=gl.drawArrays.bind(gl);gl.drawArrays=(...args)=>{draws++;draw(...args);};
+  const statuses=[];const live=new LivePreview(canvas,video,(status,error)=>{statuses.push(status);if(error)console.error(error);});
+  const config={effects:fixtures.cases[2].effects,quality:'balanced',fit:'pad'};
+  window.liveTest={live,config,video,counts,get draws(){return draws;}};
+  window.benchmarkPhase?.('beforeToggles');await delay(200);
+  window.benchmarkPhase?.('toggles');
+  for(let i=0;i<20;i++){live.update(config);await delay(25);live.update({...config,effects:[]});assert(Object.values(counts).every(n=>n===0),'resource leak after toggle '+i+JSON.stringify(counts));}
+  window.benchmarkPhase?.('afterToggles');await delay(200);
+  live.update(config);await delay(60);assert(statuses.includes('live'),'live renderer unavailable');
+  const pausedDraws=draws;await delay(150);assert(draws===pausedDraws,'paused renderer keeps drawing');
+  const edits=[];for(let i=0;i<20;i++){const changed=structuredClone(config);changed.effects[0].parameters.intensity=i/20;const start=performance.now();live.update(changed);await new Promise(r=>requestAnimationFrame(()=>{gl.finish();r();}));edits.push(performance.now()-start);}
+  result.parameterToGpuMs={min:Math.min(...edits),mean:edits.reduce((a,b)=>a+b)/20,max:Math.max(...edits)};live.update(config);
+  window.benchmarkPhase?.('playback');
+  await seek(.2);await video.play();await delay(300);const playbackStart=video.getVideoPlaybackQuality(),playDraws=draws;await delay(1000);const playedDraws=draws-playDraws;video.pause();await delay(60);
+  const playbackEnd=video.getVideoPlaybackQuality();result.playback={totalFrames:playbackEnd.totalVideoFrames-playbackStart.totalVideoFrames,droppedFrames:playbackEnd.droppedVideoFrames-playbackStart.droppedVideoFrames,quadDrawCalls:playedDraws};assert(video.currentTime>.5,'playback did not advance');
+  await video.play();const backward=draws;await seek(.2);await delay(200);video.pause();assert(draws>backward,'backward seek during playback stalled GPU');
+  const before=draws;await seek(2.8);await delay(80);assert(draws>before,'seek did not redraw');
+  live.dispose();assert(Object.values(counts).every(n=>n===0),'dispose leaked resources');const stopped=draws;await delay(80);assert(stopped===draws,'dispose left callbacks');
+  window.benchmarkPhase?.('disposed');await delay(300);
+  const recovery=[];const recovering=new LivePreview(canvas,video,status=>recovery.push(status));recovering.update(config);await delay(80);
+  const lose=gl.getExtension('WEBGL_lose_context');if(lose){lose.loseContext();await delay(80);assert(recovery.includes('unavailable'),'context loss not reported');lose.restoreContext();await delay(300);assert(recovery.at(-1)==='live','context did not recover');}
+  recovering.dispose();assert(Object.values(counts).every(n=>n===0),'context recovery leaked resources');
+  const blocked=document.createElement('canvas');blocked.getContext=()=>null;let fallback;
+  const unavailable=new LivePreview(blocked,video,status=>fallback=status);unavailable.update(config);assert(fallback==='unavailable'&&blocked.hidden,'WebGL failure not surfaced');unavailable.dispose();
+  result.toggleCycles=20;result.remainingResources=counts;result.pausedIdleDraws=0;result.status='passed';
+  document.querySelector('#result').textContent=JSON.stringify(result,null,2);return result;
+};
+</script>

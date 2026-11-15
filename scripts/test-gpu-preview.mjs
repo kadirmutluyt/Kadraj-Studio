@@ -1,0 +1,30 @@
+// Uses installed Edge + built-in Node CDP WebSocket. No browser package dependency.
+import {spawn,spawnSync} from 'node:child_process';
+import {mkdir,readFile,writeFile} from 'node:fs/promises';
+import {resolve} from 'node:path';
+const root=resolve('.'),profile=resolve('.cache/gpu-test-edge-'+Date.now());await mkdir(profile,{recursive:true});
+const edge=process.env.KADRAJ_EDGE ?? 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe';
+const process_=spawn(edge,['--headless=new','--disable-extensions','--disable-background-networking','--no-first-run','--no-default-browser-check','--remote-debugging-port=0',`--user-data-dir=${profile}`,'--autoplay-policy=no-user-gesture-required','about:blank'],{windowsHide:true,stdio:'ignore'});
+let socket,monitor;
+const metricsPath=resolve('test-output/gpu-preview/edge-metrics-'+Date.now()+'.json');
+try {
+  let port;for(let i=0;i<100;i++){try{port=(await readFile(profile+'/DevToolsActivePort','utf8')).split('\n')[0];break;}catch{await new Promise(r=>setTimeout(r,100));}}
+  if(!port)throw Error('Edge debugging port unavailable');
+  const pages=await (await fetch(`http://127.0.0.1:${port}/json`)).json();
+  const page=pages.find(p=>p.type==='page'&&p.url==='about:blank');if(!page)throw Error('Test page unavailable');
+  socket=new WebSocket(page.webSocketDebuggerUrl);await new Promise((r,j)=>{socket.onopen=r;socket.onerror=j;});
+  let id=0;const pending=new Map();socket.onmessage=e=>{const data=JSON.parse(e.data);if(data.method==='Runtime.bindingCalled'&&data.params.name==='benchmarkPhase')void writeFile(metricsPath+'.phase',data.params.payload);if(data.method==='Runtime.exceptionThrown')console.error(JSON.stringify(data.params));const waiter=pending.get(data.id);if(waiter){pending.delete(data.id);data.error?waiter.reject(data.error):waiter.resolve(data.result);}};
+  const send=(method,params={})=>new Promise((resolve,reject)=>{const key=++id;pending.set(key,{resolve,reject});socket.send(JSON.stringify({id:key,method,params}));});
+  await send('Page.enable');await send('Runtime.enable');await send('Runtime.addBinding',{name:'benchmarkPhase'});await send('Page.navigate',{url:'http://127.0.0.1:1438/tests/gpu-preview.html'});
+  for(let i=0;i<100;i++){const ready=await send('Runtime.evaluate',{expression:'typeof window.runTests'});if(ready.result.value==='function')break;await new Promise(r=>setTimeout(r,100));}
+  monitor=spawn(resolve('.venv/Scripts/python.exe'),['scripts/windows_metrics.py',String(process_.pid),metricsPath],{windowsHide:true,stdio:'inherit'});
+  const before=await send('Runtime.getHeapUsage');
+  const response=await send('Runtime.evaluate',{expression:'window.runTests()',awaitPromise:true,returnByValue:true});
+  if(response.exceptionDetails)throw Error(JSON.stringify(response.exceptionDetails));
+  await send('HeapProfiler.collectGarbage');const after=await send('Runtime.getHeapUsage');
+  await writeFile(metricsPath+'.stop','stop');await new Promise(r=>monitor.once('exit',r));
+  const metrics=JSON.parse(await readFile(metricsPath,'utf8'));
+  const report={...response.result.value,jsHeapBefore:before,jsHeapAfterGc:after,processMetrics:metrics,environment:'Windows installed Edge headless; not Tauri WebView2',edgePid:process_.pid};
+  await mkdir(resolve(root,'test-output/gpu-preview'),{recursive:true});await writeFile(resolve(root,'test-output/gpu-preview/report.json'),JSON.stringify(report,null,2));console.log(JSON.stringify(report,null,2));
+  await send('Browser.close');
+}finally{await writeFile(metricsPath+'.stop','stop');socket?.close();if(process_.exitCode===null)spawnSync('taskkill',['/PID',String(process_.pid),'/T','/F'],{windowsHide:true,stdio:'ignore'});}

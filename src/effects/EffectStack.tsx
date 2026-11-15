@@ -1,8 +1,8 @@
 import { createEffect, definitions, moveEffect, type Effect } from './model';
 import './effects.css';
 
-export function EffectStack({effects,onChange,busy,onSave,onLoad,onPreview,hasMedia,current}: {
-  effects:Effect[];onChange:(effects:Effect[])=>void;busy:boolean;onSave:()=>void;onLoad:()=>void;onPreview:()=>void;hasMedia:boolean;current:boolean;
+export function EffectStack({effects,onChange,busy,onSave,onLoad}: {
+  effects:Effect[];onChange:(effects:Effect[])=>void;busy:boolean;onSave:()=>void;onLoad:()=>void;
 }) {
   return <fieldset className="effect-stack" disabled={busy}>
     <h2><span>Effect Stack</span><small>{effects.length}/8</small></h2>
@@ -14,7 +14,6 @@ export function EffectStack({effects,onChange,busy,onSave,onLoad,onPreview,hasMe
       {Object.entries(definitions[effect.type].parameters).map(([key,param])=><label key={key}>{param.label}<output>{effect.parameters[key]}</output><input type="range" min={param.min} max={param.max} step={param.step} value={effect.parameters[key]} onChange={e=>onChange(effects.map(item=>item.id===effect.id?{...item,parameters:{...item.parameters,[key]:Number(e.target.value)}}:item))}/></label>)}
     </article>)}
     <div className="row"><button onClick={onSave}>JSON kaydet</button><button onClick={onLoad}>JSON yükle</button></div>
-    <button className="primary effect-render" disabled={!hasMedia} onClick={onPreview}>Önizlemeyi güncelle</button>
-    <p className="hint">{current?'Önizleme güncel · 540 × 960': 'Efekt önizlemesi güncel değil. Değişiklikleri görmek için güncelleyin.'} Render sırasında üst çubuktan ilerlemeyi izleyebilirsiniz. MP4 güncel ayarları kullanır; SRT/ASS yalnızca altyazıdır.</p>
+    <p className="hint">Efekt değişiklikleri mevcut oynatıcıda canlı gösterilir. Önizleme kalitesi MP4 çıktısını etkilemez; düşük kalitede parçacık sayısı azaltılır. SRT/ASS yalnızca altyazıdır.</p>
   </fieldset>;
 }
