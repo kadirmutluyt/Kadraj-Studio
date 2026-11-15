@@ -1,7 +1,7 @@
-"""Ordered partial script matching using local faster-whisper word evidence.
+"""Regional script alignment using ASR anchors and targeted forced recovery.
 
-Source spelling is immutable. Unmatched speech is skipped and missing times
-remain missing. Legacy retry helpers remain for acoustic regression coverage.
+Source spelling is immutable. Unmatched speech is skipped; uncertain words
+are acoustically retried only inside bounded narration windows. Legacy retry helpers remain for acoustic regression coverage.
 """
 from difflib import SequenceMatcher
 import os
@@ -156,4 +156,6 @@ def align(path, text, model, cache, count, emit):
         recognized.extend(dict(text=w.word, start=w.start, end=w.end) for w in (seg.words or []))
         report(emit, 'checking_speech', 'Eşleşme bağımsız konuşma tanımasıyla kontrol ediliyor', fraction(seg.end, meta['duration']), processedSeconds=seg.end, totalSeconds=meta['duration'])
     report(emit, 'grouping', 'Eşleşmeler denetleniyor ve altyazılar gruplandırılıyor')
-    return assess(text, [], recognized, meta['duration'], count)
+    baseline=assess(text, [], recognized, meta['duration'], count)
+    from engine.forced_recovery import acoustic_recovery
+    return acoustic_recovery(engine,audio,baseline,recognized,meta['duration'],count,emit)

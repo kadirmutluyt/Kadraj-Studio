@@ -81,7 +81,7 @@ def main():
     assert wrong['status']=='failed' and not wrong['cues'],wrong
     skipped=worker(action='align',path=str(OUT/'speech-1.mp4'),text=transcript.replace('topu aldı','muhteşem topu aldı'),model='base',count=2)
     assert skipped['status']!='ok', skipped
-    assert any(w['text']=='muhteşem' and w['issues'] for w in skipped['alignedWords']),skipped
+    assert any(w['text']=='muhteşem' and w['issues'] and w['start'] is None for w in skipped['alignedWords']),skipped
     command('-f','lavfi','-i','color=s=320x180:d=4','-f','lavfi','-i','anullsrc=r=16000:cl=mono','-t','4','-c:v','libx264','-c:a','aac',OUT/'silence.mp4')
     silent=worker(action='align',path=str(OUT/'silence.mp4'),text='Arda Güler gol attı.',model='base',count=3)
     assert silent['status']=='failed' and not silent['cues'],silent
