@@ -51,6 +51,7 @@ def transcribe(path, model, cache, count, emit):
         raw.append(dict(start=seg.start, end=seg.end, text=seg.text, words=[dict(word=w.word, start=w.start, end=w.end) for w in (seg.words or [])]))
         report(emit, 'transcribing', 'Türkçe konuşma çözümleniyor', fraction(seg.end, meta['duration']), processedSeconds=seg.end, totalSeconds=meta['duration'])
     report(emit, 'word_timing', 'Kelime zamanları hazırlanıyor')
-    words = repair_words(raw, meta['duration'])
+    from engine.timing import audit_words
+    words,issues = audit_words(raw, meta['duration'])
     report(emit, 'grouping', 'Altyazılar gruplandırılıyor')
-    return dict(words=words, cues=group_words(words, count))
+    return dict(words=words, cues=group_words(words, count), timingIssues=issues, status='failed' if not words else 'needs_review' if issues else 'ok')

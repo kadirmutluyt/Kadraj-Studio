@@ -28,10 +28,11 @@ export function validateProject(value:unknown):Project {
     for(const [k,range] of Object.entries(fields)){const n=e.parameters[k];if(!Number.isFinite(n)||n<range.min||n>range.max)throw Error('Proje efekt parametreleri geçersiz.');}
   }
   if(p.alignment){const a=p.alignment as {status:string;sourceText:string;alignedWords:unknown[];issues:unknown[]};if(!['ok','needs_review','failed'].includes(a.status)||typeof a.sourceText!=='string'||!Array.isArray(a.alignedWords)||!Array.isArray(a.issues))throw Error('Proje eşleştirme raporu geçersiz.');}
-  let end=0;const ids=new Set<string>();
+  const ids=new Set<string>();
+  if(p.document.importWarnings&&(!Array.isArray(p.document.importWarnings)||p.document.importWarnings.some(w=>typeof w!=='string')))throw Error('Proje uyarıları geçersiz.');
   for(const c of p.document.cues){
-    if(typeof c.id!=='string'||ids.has(c.id)||typeof c.text!=='string'||c.text.length>2000||!Number.isFinite(c.start)||!Number.isFinite(c.end)||c.start<end-.001||c.end<=c.start||!Array.isArray(c.words)||c.words.length>500)throw Error('Proje altyazıları geçersiz.');
-    ids.add(c.id);end=c.end;
+    if(typeof c.id!=='string'||ids.has(c.id)||typeof c.text!=='string'||c.text.length>2000||!Number.isFinite(c.start)||!Number.isFinite(c.end)||!Array.isArray(c.words)||c.words.length>500)throw Error('Proje altyazıları geçersiz.');
+    ids.add(c.id);
     if(c.style)validStyle(c.style);
     for(const w of c.words)if(typeof w.id!=='string'||typeof w.text!=='string'||(w.start!==null&&!Number.isFinite(w.start))||(w.end!==null&&!Number.isFinite(w.end)))throw Error('Proje kelime zamanları geçersiz.');
   }

@@ -5,7 +5,7 @@ test('reopened project preserves edited text, time, style and grouping',()=>{
  let doc=fromRecognition([{id:'x',text:'Arda Guler',start:0,end:1}],[{text:'Arda',start:0,end:.5},{text:'Guler',start:.5,end:1}]);doc=editText(doc,doc.cues[0].id,'Arda Güler');doc.cues[0].style={color:'#FFFFFF',italic:true};doc=regroupDocument(doc,1);
  const saved={format:'kadraj-project',version:1,updatedAt:new Date().toISOString(),document:doc,media:{path:'C:\\source.mp4'},settings:{fit:'pad',wordsPerBlock:1},effects:[],script:'Arda Güler'};
  const restored=validateProject(JSON.parse(JSON.stringify(saved)));assert.deepEqual(restored,saved);
- assert.throws(()=>validateProject({...saved,document:{...doc,cues:[{...doc.cues[0],end:-1}]}}));
+ assert.equal(validateProject({...saved,document:{...doc,cues:[{...doc.cues[0],end:-1}]}}).document.cues[0].end,-1); // retain editable invalid block; export audit blocks it
  assert.throws(()=>validateProject({...saved,effects:[{type:'unknown'}]}));
 });
 test('autosave coalesces edits while writing and retries after errors',async()=>{

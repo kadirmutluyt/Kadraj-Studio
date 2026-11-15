@@ -113,9 +113,9 @@ export class TaskManager {
       const value = await this.execute<T>({ ...request, taskId:id },this.progress);
       const data: Record<string, unknown> = record(value) ? value : {};
       const output = outputOf(value);
-      if (data.status === 'failed') {
+      if (data.status === 'failed' || (['transcribe','align'].includes(request.action)&&output.cueCount===0)) {
         const reasons = Array.isArray(data.issues) ? [...new Set(data.issues.filter(record).filter(i=>i.severity==='error').map(i=>text(i.message)))].join('\n') : '';
-        const error = { code:'alignment_failed',summary:'Metin eşleştirilemedi; mevcut altyazılar değiştirilmedi.',detail:reasons };
+        const error = { code:'alignment_failed',summary:request.action==='align'?'Metin eşleştirilemedi; mevcut altyazılar değiştirilmedi.':'Geçerli kelime zamanları bulunamadı; mevcut altyazılar korundu.',detail:reasons };
         this.update(id,{status:'failed',endedAt:this.now(),progress:null,stage:'failed',message:error.summary,error},true);
         this.notify('error',error.summary,`${id}:terminal`,id);
         return value;

@@ -54,7 +54,8 @@ class SubtitleTests(unittest.TestCase):
         self.assertTrue(factory.call_args.kwargs['local_files_only'])
         self.assertEqual(engine.transcribe.call_args.kwargs['language'],'tr')
         self.assertTrue(engine.transcribe.call_args.kwargs['word_timestamps'])
-        self.assertEqual(result['cues'][0]['text'],'Güzel gol!')
+        self.assertEqual(result['cues'],[])
+        self.assertEqual(result['status'],'failed') # missing acoustic word times must not be invented
 
 
 class MediaTests(unittest.TestCase):

@@ -11,7 +11,7 @@ export function AlignmentInput({ text, onChange, onLoad }: {
     <textarea id="voice-script" rows={9} maxLength={30000} value={text} onChange={e => onChange(e.target.value)} placeholder="Seslendirmede okuduğun metni buraya yapıştır. İsimler ve noktalama aynen korunur."/>
     <div className="hint">{text.length.toLocaleString('tr-TR')} / 30.000 karakter</div>
     <button onClick={onLoad}>TXT dosyasından yükle</button>
-    <p className="hint">UTF-8 veya UTF-16 TXT. Aynı yerel model kullanılır. Metnin videoda okunan sözlerle aynı olması gerekir.</p>
+    <p className="hint">UTF-8 veya UTF-16 TXT. Aynı yerel model kullanılır. Yalnız kendi seslendirmenizi yazabilirsiniz; aradaki diğer konuşmalar atlanır.</p>
   </div>;
 }
 
@@ -20,6 +20,8 @@ export function AlignmentNotice({ result, changed }: { result: AlignmentResult; 
   return <details className="alignment-notice"><summary>⚠ {changed ? 'Kaynak metin değişti' : result.status === 'failed' ? 'Eşleştirme uygulanmadı' : 'Şüpheli eşleşmeler var'}</summary>
     <p>{changed ? 'Yeni metni yeniden eşleştirin.' : result.status === 'failed' ? 'Önceki altyazılar korundu. Metni/modeli değiştirip yeniden deneyin.' : 'İsterseniz işaretli altyazıları düzenleyebilir veya doğrudan çıktı alabilirsiniz.'}</p>
     {result.issues.filter(i=>i.wordIndex===null).map((issue,i)=><p key={i}>{issue.message}</p>)}
+    {result.alignedWords.some(w=>w.start===null)&&<p>Zamanlanamayan kelimeler metinde korundu, çıktıya eklenmedi:</p>}
+    {result.alignedWords.filter(w=>w.start===null).slice(0,100).map(w=><p key={w.index}>#{w.index+1} · <strong>{w.text}</strong> — {result.issues.filter(i=>i.wordIndex===w.index).map(i=>i.message).join(' ')}</p>)}
   </details>;
 }
 export function CueWarning({ result, cue }: { result: AlignmentResult | undefined; cue: Cue }) {

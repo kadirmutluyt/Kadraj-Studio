@@ -63,17 +63,14 @@ def group_words(words, count=3):
 
 
 def validate_cues(cues, duration):
-    result, end = [], 0.0
-    for cue in sorted(cues, key=lambda c: number(c.get('start'), -1)):
-        a, b = number(cue.get('start'), -1), number(cue.get('end'), -1)
-        text = str(cue.get('text', '')).strip()
-        if a < end - .001 or b <= a or a < 0 or b > duration + .05 or not text:
-            raise ValueError('Altyazı zamanları geçersiz, çakışıyor veya metin boş')
-        if len(text) > 2000:
-            raise ValueError('Altyazı metni çok uzun')
-        result.append(dict(start=a, end=b, text=text, **{k:cue[k] for k in ('style','words','layout') if k in cue}))
-        end = b
+    from engine.timing import audit_cues
+    result,issues=audit_cues(cues,duration)
+    invalid=[i for i in issues if i['code']=='invalid_timing']
+    if invalid:
+        details='; '.join(f"#{i['index']+1}: {i['message']}" for i in invalid[:10])
+        raise ValueError('Düzeltilmesi gereken altyazılar: '+details)
     return result
+
 
 
 def stamp(t, ass=False):
@@ -90,8 +87,11 @@ def srt(cues):
 
 
 def ass_text(text):
-    # Prevent libass override tags and backslash escape injection.
-    return text.replace('\\', '＼').replace('{', '｛').replace('}', '｝').replace('\r', '').replace('\n', r'\N')
+    # libass supports literal escaped braces. A zero-width WORD JOINER after
+    # a user backslash prevents accidental \N/\h/override interpretation.
+    # Do not replace punctuation with wider full-width glyphs.
+    return text.replace('\\', '\\\u2060').replace('{', r'\{').replace('}', r'\}').replace('\r', '').replace('\n', r'\N')
+
 
 
 def ass(cues, raw=None):

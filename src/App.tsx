@@ -1,3 +1,4 @@
+import {auditDocument} from './subtitles/timing';
 import { type CSSProperties, useEffect, useMemo, useCallback, useRef, useState, useSyncExternalStore } from 'react';
 import { invoke, convertFileSrc, isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
@@ -16,7 +17,7 @@ import { LiveEffects } from './effects/LiveEffects';
 import type { LiveStatus } from './effects/live';
 import { qualities, type PreviewQuality } from './effects/particles';
 
-import { emptyDocument, fromRecognition, editText, regroupDocument, estimateTimes, splitCue, mergeCue, timeCue, changeHistory, undoHistory, redoHistory, type History, type SubtitleDocument, type Grouping } from './subtitles/document';
+import { emptyDocument, hasWordTimes, fromRecognition, editText, regroupDocument, estimateTimes, splitCue, mergeCue, timeCue, changeHistory, undoHistory, redoHistory, type History, type SubtitleDocument, type Grouping } from './subtitles/document';
 import { PresetPanel } from './subtitles/PresetPanel';
 import { StylePanel } from './subtitles/StylePanel';
 import { SubtitleCanvas } from './subtitles/SubtitleCanvas';
@@ -44,6 +45,7 @@ export default function App() {
   const [media, setMedia] = useState<Media>();
   const [history,setHistory]=useState<History>({past:[],present:emptyDocument(),future:[]});
   const doc=history.present,cues=doc.cues;
+  const timing=useMemo(()=>auditDocument(doc,media?.duration),[doc,media?.duration]);
   const [styleScope,setStyleScope]=useState<'all'|'selected'>('all');
   const [safeArea,setSafeArea]=useState(true);
   const baseStyle=useMemo(()=>({...yellow,...doc.defaultStyle}) as SubtitleStyle,[doc.defaultStyle]);
@@ -118,15 +120,15 @@ export default function App() {
     if (mode === 'align') {
       const result = await task<AlignmentResult>({ action: 'align', path: media.path, text: script, model, count: doc.grouping });
       if (result) {
-        setAlignment(result);
         if (result.status !== 'failed') {
+          setAlignment(result);
           commit({...fromRecognition(result.cues,result.words,doc.grouping),defaultStyle:doc.defaultStyle});
         }
       }
       return;
     }
-    const result = await task<{ cues: Cue[]; words: Word[] }>({ action: 'transcribe', path: media.path, model, count: doc.grouping });
-    if (result) { commit({...fromRecognition(result.cues,result.words,doc.grouping),defaultStyle:doc.defaultStyle}); setAlignment(undefined); }
+    const result = await task<{ cues: Cue[]; words: Word[];status?:string;timingIssues?:{index:number;message:string}[] }>({ action: 'transcribe', path: media.path, model, count: doc.grouping });
+    if (result&&result.cues.length) { commit({...fromRecognition(result.cues,result.words,doc.grouping),defaultStyle:doc.defaultStyle,importWarnings:result.timingIssues?.map(i=>`Kelime ${i.index+1}: ${i.message}`)}); setAlignment(undefined); }
   }
   async function loadScript() {
     const path = await open({ multiple: false, filters: [{ name: 'Seslendirme metni', extensions: ['txt'] }] });
@@ -134,7 +136,9 @@ export default function App() {
     const result = await task<{ text: string }>({ action: 'read_text', path });
     if (result) { setScript(result.text); }
   }
+  async function editSafely(action:()=>void){try{action();}catch(error){tasks.notify('warning',error instanceof Error?error.message:String(error));}}
   async function regroup(count:Grouping) {
+    if(timing.issues.some(i=>!i.repaired)){tasks.notify('warning','Önce işaretli blokları düzeltin; düzenlemeler korundu.');return;}
     try {commit(regroupDocument(doc,count));setPreset(p=>({...p,wordsPerBlock:count}));}
     catch(error) {
       if(await confirm('Kelime sayısı değişen düzenlemeler var. Metni koruyup kelime zamanlarını altyazı aralığına yaklaşık olarak dağıtmak ister misiniz? Hayır: mevcut düzenlemeler ve gruplama aynen kalır.',{title:'Zamanlama seçimi'})) {
@@ -145,10 +149,15 @@ export default function App() {
   async function exportFile(kind: 'mp4' | 'srt' | 'ass') {
     if (!media) return;
     if (!canExportAlignment(alignment, script)) { tasks.notify('warning','Metni yeniden eşleştirin; geçerli bir altyazı sonucu bulunmuyor.'); return; }
+    const invalid=timing.issues.filter(i=>!i.repaired);
+    if(!timing.valid.length){tasks.notify('error','Dışa aktarılabilecek geçerli altyazı yok. İşaretli blokları düzeltin.');return;}
+    if(invalid.length&&!await confirm(`${invalid.length} sorunlu blok dışarıda bırakılarak ${timing.valid.length} geçerli blok dışa aktarılsın mı? Sorunlu bloklar projede korunur.`,{title:'Altyazı zamanlarını kontrol edin'}))return;
+    if(timing.issues.some(i=>i.repaired)){commit(timing.document);tasks.notify('info','20 ms altındaki zaman sınırları düzeltildi.');}
     const output = await save({ defaultPath: `kadraj.${kind}`, filters: [{ name: kind.toUpperCase(), extensions: [kind] }] });
     if (!output) return;
     const ctx=document.createElement('canvas').getContext('2d');
-    const rendered=cues.map(c=>({...c,layout:ctx?layoutSubtitle(ctx,c.text,validStyle({...baseStyle,...c.style})):undefined}));
+    if(document.fonts)await document.fonts.ready;
+    const rendered=timing.valid.map(c=>({...c,layout:ctx?layoutSubtitle(ctx,c.text,validStyle({...baseStyle,...c.style})):undefined}));
     await task({ action: 'export', path: media.path, output, cues:rendered, settings: {...preset,subtitleStyle:baseStyle}, kind, effects });
   }
   const liveSettings=useMemo(()=>({effects,quality,fit:preset.fit}),[effects,quality,preset.fit]);
@@ -222,10 +231,10 @@ export default function App() {
       </section>
       <Splitter label="Sağ panel genişliği" value={rightWidth} min={220} max={420} reverse onChange={setRightWidth}/>
       <section className="panel inspector"><h2><span>Öğe ayarları</span></h2><div className="panel-scroll">
-        {selected ? <div className="selected-cue"><h3>Seçili altyazı</h3><p className="hint">{time(selected.start)} → {time(selected.end)}</p><textarea aria-label="Seçili altyazı metni" disabled={busy} value={selected.text} onChange={e => commit(editText(doc,selected.id,e.target.value),'text:'+selected.id)}/><CueWarning result={alignment} cue={selected}/>{selected.words.some(w=>w.start===null||w.estimated)&&<p className="hint">⚠ Kelime zamanları eksik veya yaklaşık.</p>}
-        <div className="row"><input aria-label="Bölme kelimesi" type="number" min={1} max={Math.max(1,selected.words.length-1)} value={splitAt} onChange={e=>setSplitAt(Number(e.target.value))}/><button disabled={busy||selected.words.length<2} onClick={()=>void safely(async()=>commit(splitCue(doc,selected.id,splitAt)))}>Böl</button><button disabled={busy||cues.at(-1)?.id===selected.id} onClick={()=>void safely(async()=>commit(mergeCue(doc,selected.id)))}>Sonrakiyle birleştir</button></div>
-        <label>Başlangıç (sn)<input key={selected.id+'start'+selected.start} type="number" step="0.01" defaultValue={selected.start} onBlur={e=>void safely(async()=>commit(timeCue(doc,selected.id,Number(e.target.value),selected.end,media?.duration??selected.end)))}/></label><label>Bitiş (sn)<input key={selected.id+'end'+selected.end} type="number" step="0.01" defaultValue={selected.end} onBlur={e=>void safely(async()=>commit(timeCue(doc,selected.id,selected.start,Number(e.target.value),media?.duration??selected.end)))}/></label></div> : <p className="hint">Düzenlemek için alttaki listeden bir altyazı seçin.</p>}
-        <h3>Altyazı stili</h3>{cues.some(c=>c.words.some(w=>w.start===null||w.end===null))&&<div className="hint">⚠ Bazı kelime zamanları belirsiz. Word Highlight çıktısı bu zamanlar tamamlanmadan engellenir.<button disabled={busy} onClick={()=>void safely(async()=>{if(await confirm('Metin korunarak belirsiz kelime zamanları yaklaşık dağıtılsın mı?'))commit(estimateTimes(doc));})}>Yaklaşık kelime zamanlarını onayla</button></div>}<PresetPanel style={selectedStyle} onApply={applyStyle} disabled={busy}/><StylePanel style={selectedStyle} onChange={applyStyle} disabled={busy} selected={!!selected} scope={styleScope} onScope={setStyleScope} safe={safeArea} onSafe={setSafeArea}/>
+        {selected ? <div className="selected-cue"><h3>Seçili altyazı</h3><p className="hint">{time(selected.start)} → {time(selected.end)}</p><textarea aria-label="Seçili altyazı metni" disabled={busy} value={selected.text} onChange={e => commit(editText(doc,selected.id,e.target.value),'text:'+selected.id)}/><CueWarning result={alignment} cue={selected}/>{timing.issues.filter(i=>i.cueId===selected.id).map((i,n)=><p className="hint" key={n}>⚠ {i.message}</p>)}{(!hasWordTimes(selected)||selected.words.some(w=>w.estimated))&&<p className="hint">⚠ Kelime zamanları eksik veya yaklaşık.</p>}
+        <div className="row"><input aria-label="Bölme kelimesi" type="number" min={1} max={Math.max(1,selected.words.length-1)} value={splitAt} onChange={e=>setSplitAt(Number(e.target.value))}/><button disabled={busy||selected.words.length<2} onClick={()=>void editSafely(()=>commit(splitCue(doc,selected.id,splitAt)))}>Böl</button><button disabled={busy||cues.at(-1)?.id===selected.id} onClick={()=>void editSafely(()=>commit(mergeCue(doc,selected.id)))}>Sonrakiyle birleştir</button></div>
+        <label>Başlangıç (sn)<input key={selected.id+'start'+selected.start} type="number" step="0.01" defaultValue={selected.start} disabled={busy} onBlur={e=>{const input=e.currentTarget;void editSafely(()=>{try{commit(timeCue(doc,selected.id,Number(input.value),selected.end,media?.duration??selected.end));}catch(error){input.value=String(selected.start);throw error;}});}}/></label><label>Bitiş (sn)<input key={selected.id+'end'+selected.end} type="number" step="0.01" defaultValue={selected.end} disabled={busy} onBlur={e=>{const input=e.currentTarget;void editSafely(()=>{try{commit(timeCue(doc,selected.id,selected.start,Number(input.value),media?.duration??selected.end));}catch(error){input.value=String(selected.end);throw error;}});}}/></label></div> : <p className="hint">Düzenlemek için alttaki listeden bir altyazı seçin.</p>}
+        <h3>Altyazı stili</h3>{cues.some(c=>!hasWordTimes(c))&&<div className="hint">⚠ Bazı kelime zamanları belirsiz. Word Highlight çıktısı bu zamanlar tamamlanmadan engellenir.<button disabled={busy} onClick={()=>void safely(async()=>{if(await confirm('Metin korunarak belirsiz kelime zamanları yaklaşık dağıtılsın mı?'))commit(estimateTimes(doc));})}>Yaklaşık kelime zamanlarını onayla</button></div>}<PresetPanel style={selectedStyle} onApply={applyStyle} disabled={busy}/><StylePanel style={selectedStyle} onChange={applyStyle} disabled={busy} selected={!!selected} scope={styleScope} onScope={setStyleScope} safe={safeArea} onSafe={setSafeArea}/>
         <fieldset disabled={busy}><div className="preset">● {preset.name}</div>
           <label>Blok başına kelime<select value={doc.grouping} onChange={e => void safely(() => regroup(e.target.value==='auto'?'auto':Number(e.target.value) as Grouping))}>{[1,2,3,4,5].map(n=><option key={n} value={n}>{n} kelime</option>)}<option value="auto">Otomatik</option></select></label>
           <label>1080 × 1920 görüntü politikası<select value={preset.fit} onChange={e => { setPreset(p => ({ ...p, fit: e.target.value as Preset['fit'] })); }}><option value="pad">Tam görüntü · siyah dolgu</option><option value="crop">Doldur · merkezden kırp</option></select></label>
@@ -235,7 +244,7 @@ export default function App() {
     </div>
     <Splitter label="Zaman alanı yüksekliği" value={timelineHeight} min={120} max={400} horizontal reverse onChange={setTimelineHeight}/>
     <section className="panel captions"><h2><span>Altyazı zamanları</span><small>{cues.length} blok · Çok kanallı timeline yakında</small></h2>        {alignment && <AlignmentNotice result={alignment} changed={script !== alignment.sourceText}/>}
-        <div className="cue-list">{!cues.length && <p className="hint">Oluşturduğun altyazılar burada görünür. Zamana tıklayarak videoda o bölüme gidebilirsin.</p>}{cues.map((cue,i) => <article key={cue.id} className={`${active?.id === cue.id ? 'cue active' : 'cue'}${selectedId === cue.id ? ' selected' : ''}`}><button className="timestamp" onClick={() => seek(cue)}>{String(i+1).padStart(2,'0')}　{time(cue.start)} → {time(cue.end)}</button><CueWarning result={alignment} cue={cue}/><textarea onFocus={() => setSelectedId(cue.id)} aria-label={`Altyazı ${i+1}`} disabled={busy} value={cue.text} onChange={e => commit(editText(doc,cue.id,e.target.value),'text:'+cue.id)}/></article>)}</div>
+        <>{!!doc.importWarnings?.length&&<details className="alignment-notice"><summary>⚠ {doc.importWarnings.length} kelime zamanlaması kontrol gerektiriyor</summary>{doc.importWarnings.slice(0,100).map((w,i)=><p key={i}>{w}</p>)}</details>}</><div className="cue-list">{!cues.length && <p className="hint">Oluşturduğun altyazılar burada görünür. Zamana tıklayarak videoda o bölüme gidebilirsin.</p>}{cues.map((cue,i) => <article key={cue.id} className={`${active?.id === cue.id ? 'cue active' : 'cue'}${selectedId === cue.id ? ' selected' : ''}`}><button className="timestamp" onClick={() => seek(cue)}>{String(i+1).padStart(2,'0')}　{time(cue.start)} → {time(cue.end)}</button><CueWarning result={alignment} cue={cue}/>{timing.issues.filter(t=>t.cueId===cue.id).map((t,n)=><small className="hint" key={n}>⚠ {t.message}</small>)}<textarea onFocus={() => setSelectedId(cue.id)} aria-label={`Altyazı ${i+1}`} disabled={busy} value={cue.text} onChange={e => commit(editText(doc,cue.id,e.target.value),'text:'+cue.id)}/></article>)}</div>
 </section>
     <TaskCenter/>
   </main>;

@@ -51,12 +51,14 @@ def main():
         result=worker(action='align',path=str(video),text=transcript,model='base',count=3)
         (OUT/f'result-{speed}.json').write_text(json.dumps(result,ensure_ascii=False,indent=2),encoding='utf-8')
         assert result['status']!='failed', result['issues']
-        assert [w['text'] for w in result['words']]==transcript.split()
+        assert result['sourceText']==transcript
+        assert [w['text'] for w in result['alignedWords']]==transcript.split()
         start=0
         errors=[]
         for phrase,(a,b) in zip(phrases,bounds):
-            phrase_words=result['words'][start:start+len(phrase.split())]
-            start+=len(phrase_words)
+            phrase_words=[w for w in result['alignedWords'][start:start+len(phrase.split())] if w['start'] is not None]
+            start+=len(phrase.split())
+            assert len(phrase_words)>=2, (speed,phrase,result['issues'])
             # Every word midpoint must be within its true phrase interval (+0.35 s).
             for w in phrase_words:
                 mid=(w['start']+w['end'])/2
@@ -67,6 +69,14 @@ def main():
             worker(action='export',path=str(video),output=str(OUT/f'aligned-{speed}.{kind}'),cues=result['cues'],settings={},kind=kind)
         if speed==1:
             worker(action='export',path=str(video),output=str(OUT/'aligned.mp4'),cues=result['cues'],settings={},kind='mp4')
+    # The middle spoken phrase is deliberately not in the user's script.
+    partial=worker(action='align',path=str(OUT/'speech-1.mp4'),text=phrases[0]+' '+phrases[2],model='base',count=3)
+    assert partial['status']=='needs_review' and partial['extraSpeech'] and partial['cues'],partial
+    for w in partial['words']:
+        mid=(w['start']+w['end'])/2
+        assert bounds[0][0]-.35<=mid<=bounds[0][1]+.35 or bounds[2][0]-.35<=mid<=bounds[2][1]+.35,w
+    assert any(w['start']>=bounds[2][0]-.35 for w in partial['words'])
+    (OUT/'partial-result.json').write_text(json.dumps(partial,ensure_ascii=False),encoding='utf8')
     wrong=worker(action='align',path=str(OUT/'speech-1.mp4'),text='Yarın hava yağmurlu olacak. Bugün pazardan elma ve portakal aldım.',model='base',count=3)
     assert wrong['status']=='failed' and not wrong['cues'],wrong
     skipped=worker(action='align',path=str(OUT/'speech-1.mp4'),text=transcript.replace('topu aldı','muhteşem topu aldı'),model='base',count=2)
@@ -75,7 +85,7 @@ def main():
     command('-f','lavfi','-i','color=s=320x180:d=4','-f','lavfi','-i','anullsrc=r=16000:cl=mono','-t','4','-c:v','libx264','-c:a','aac',OUT/'silence.mp4')
     silent=worker(action='align',path=str(OUT/'silence.mp4'),text='Arda Güler gol attı.',model='base',count=3)
     assert silent['status']=='failed' and not silent['cues'],silent
-    (OUT/'report.json').write_text(json.dumps(dict(speeds=reports,wrongText=wrong['status'],skippedWord=skipped['status'],silence=silent['status']),ensure_ascii=False,indent=2),encoding='utf-8')
+    (OUT/'report.json').write_text(json.dumps(dict(speeds=reports,partialSpeech=dict(status=partial['status'],timed=len(partial['words']),extra=len(partial['extraSpeech'])),wrongText=wrong['status'],skippedWord=skipped['status'],silence=silent['status']),ensure_ascii=False,indent=2),encoding='utf-8')
     print('PASS: real offline alignment, names, speeds, pauses, mismatch, omitted word, silence, exports',flush=True)
 
 

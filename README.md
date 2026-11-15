@@ -10,7 +10,7 @@ Windows için ücretsiz, yerel Türkçe altyazı MVP'si. React + TypeScript + Vi
 - Kelime zamanlarını onarma, 2/3 kelimelik bloklar, noktalama/duraklama sınırları: test edildi.
 - Türkçe ASR: tiny modeliyle yerel sentetik Türkçe videoda, `HF_HUB_OFFLINE=1` ile test edildi.
 - Düzenlenmiş metinle SRT/ASS ve 1080×1920 H.264/AAC MP4: gerçek render testi geçti. Çıktı karesi görsel olarak kontrol edildi.
-- **Metinle Eşleştir:** yapıştırma/TXT, stable-ts ile mevcut Whisper modeli üzerinde forced alignment, kelime zamanları ve uyuşmazlık raporu. [Kurulum, kullanım ve test ayrıntıları](docs/text-alignment.md).
+- **Metinle Eşleştir:** yapıştırma/TXT, mevcut faster-whisper kelime zamanları üzerinde sıralı kısmi eşleştirme; aradaki konuşmaları atlama ve uyarı raporu. [Kurulum, kullanım ve test ayrıntıları](docs/text-alignment.md).
 - React düzenleyici: TypeScript/Vite üretim derlemesi ve dışa aktarma koruma testleri geçti. Yeni modun native dosya pencereleri/etkileşimleri otomatik UI testinde doğrulanamadı: computer-use uygulama erişimi otomatik onay denetimince reddedildi.
 - Dağıtılabilir kurulum paketi/sidecar henüz yok. Efektler, AI asistanı ve çok kanallı timeline kapsam dışı.
 

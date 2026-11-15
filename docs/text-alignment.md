@@ -1,74 +1,37 @@
-# Metinle Eşleştir
+# Metinle Eşleştir — kısmi konuşma desteği
 
-## Seçilen yaklaşım
+## Neden değişti?
 
-stable-ts 2.19.1'in `stable_whisper.alignment.align()` fonksiyonu doğrudan mevcut faster-whisper `WhisperModel` nesnesini kullanır. Bu gerçek akustik forced alignment işlemidir; metni video süresine eşit dağıtma veya yalnızca Whisper çıktısındaki sözcükleri değiştirme değildir. Tiny/Base/Small için mevcut CTranslate2 modelleri yeniden kullanılır, ayrı model indirilmez.
+Eski yol metnin tamamını bütün ses üzerinde stable-ts ile zorlayıp sonra global %60 doğrulama ve %40 ek konuşma eşikleri uyguluyordu. Röportaj/maç konuşmaları veya tek eksik zaman bütün sonucu reddediyordu. Artık mevcut faster-whisper modelinin zamanlı kelimeleri üzerinde sıralı, bölgesel eşleştirme kullanılır. Yeni model, bulut veya bağımlılık yoktur; stable-ts kurulumu bu yol için gerekli değildir. Mevcut kurulu paketler kaldırılmaz.
 
-stable-ts açık kaynak (MIT), faster-whisper ile uyumlu ve uzun metni pencereler halinde hizalayabildiği için seçildi. WhisperX ayrı hizalama modeli ve daha geniş bağımlılık zinciri, yalnızca ASR metni üzerinde edit-distance ise bilinmeyen özel isimlerde tahmini zamanlar gerektirecekti. stable-ts de hatasız değildir; aşağıdaki kontroller zorunludur.
+## Eşleştirme kuralları
 
-Kaynaklar: [stable-ts](https://github.com/jianfch/stable-ts), [alignment API kaynak kodu](https://github.com/jianfch/stable-ts/blob/main/stable_whisper/alignment.py), [faster-whisper entegrasyonu](https://github.com/jianfch/stable-ts/blob/main/stable_whisper/whisper_word_level/faster_whisper.py).
+- Kaynak metin ve her kelimenin orijinal yazımı raporda/projede saklanır. Türkçe harf ve aksan sadeleştirmesi yalnız karşılaştırma anahtarındadır. `Ronaldo` + `'nun` gibi ASR parçaları tam kelime sınırlarıyla eşleşir; `da` → `idmanda` kabul edilmez.
+- Kesin sıralı eşleşmeler bölgeyi belirler. Aralardaki en az 5 harfli yakın yazımlarda aynı ilk harf ve >=0.8 benzerlik aranır. Bu olasılık değil, metinsel benzerliktir.
+- Bir bölge en az iki ardışık kaynak kelime, en az bir tam eşleşme, toplam en az 8 karakter ve bilgi taşıyan bir kelime gerektirir. Arada en fazla bir ASR kelimesi, en fazla 1.2 saniye boşluk bulunabilir. Tek başına ortak `bir`, `ve`, `gol` gibi sözler ilişkisiz metni başarılı yapmaz.
+- Yalnız bu bölgelerdeki gerçek ASR başlangıç/bitişleri kullanılır. Eşleşmeyen veya geçersiz zamanlı kelimeler `null` kalır; eşit süreye dağıtılmaz. Atlanan kaynak kelimelerin iki yanı tek altyazı bloğuna birleştirilmez.
+- Global oran artık ret eşiği değildir. Röportaj ve diğer konuşmalar atlanır. En az bir güvenilir bölge varsa `needs_review`; hiç yoksa `failed`. Orijinal metin raporda tamamen korunur.
+- Sıralama, pozitif süre ve video sınırları denetlenir. En fazla 20 ms sınır düzeltmesi yapılabilir; 2.5 saniyeden uzun şüpheli tek kelime dışarıda bırakılır. 40 ms altı süre uyarı verir.
 
-## Kurulum / kullanım
+Bu yaklaşım sesin sözcük düzeyindeki zamanlarını ASR'den alır; tanınmayan özel ismi zorlayarak zamanlayamaz. Gürültü, tekrarlar ve çok kısa metinler güvenilir eşleşme sayısını düşürebilir. Otomatik kararlar doğruluk garantisi/kalibre güven skoru değildir. Metin dışı konuşmadaki tesadüfen aynı ifadeler de dinlenerek kontrol edilmelidir; konuşmacı kimliği tanınmaz.
 
-```powershell
-.\.venv\Scripts\python.exe -m pip install --cache-dir .cache/pip -r requirements-alignment.txt
-.\.venv\Scripts\python.exe -m pip check
-npm run tauri build -- --no-bundle
-```
+## Kullanım ve bildirimler
 
-`requirements-alignment-lock.txt` test edilmiş tam bağımlılık çözümünü sabitler. Eski `requirements-lock.txt` değiştirilmedi. stable-ts bağımlılık olarak torch, torchaudio ve openai-whisper getirir; bu nedenle paket indirmesi model indirmesi olmamasına rağmen ek disk alanı kullanır. Kod yalnızca yeni modda stable-ts import eder. Otomatik mod eski motoru çağırmaya devam eder.
+Yalnız kendi seslendirme metninizi yapıştırın veya UTF-8/UTF-16 TXT yükleyin. Eşleşen bloklar editöre gelir. Tek bir özet uyarı görünür; zamanlanamayan kelimeler mevcut küçük eşleştirme ayrıntısında, ilgili zamanlı kelime uyarıları blok yanında listelenir. Başarısız deneme mevcut altyazıları değiştirmez. Uyarılı geçerli sonuçlar doğrudan dışa aktarılabilir.
 
-1. Videoyu içe aktarın; yerel Base veya Small modelini seçin.
-2. **Metinle Eşleştir** modunda okuduğunuz metni yapıştırın veya **TXT dosyasından yükle** düğmesini kullanın.
-3. **Metni konuşmayla eşleştir** düğmesine basın.
-4. Altyazı satırındaki uyarıları açın; zaman düğmesine tıklayıp şüpheli yerleri dinleyin. Metinler mevcut altyazı editöründen düzenlenebilir.
-5. Uyarılı geçerli sonuç doğrudan MP4/SRT/ASS olarak kaydedilebilir; inceleme kutusu yoktur. Başarısız sonuç dışa aktarılamaz; önceki altyazılar değiştirilmez. Metni değiştirirseniz yeniden eşleştirin.
+Zaman denetimi ciddi bozuk blokları projede düzenlenebilir tutar. Export'ta bu bloklar sessizce atılmaz: kullanıcı açıkça yalnız geçerli blokları seçebilir. Seçmezse export durur. Doğrudan backend çağrısı geçersiz blokları numarasıyla reddeder. Otomatik tanıma da artık eksik kelime zamanlarını tahmin ederek doldurmaz. Editörde zaten bulunan **yaklaşık zamanları onayla** işlemi kullanıcı seçimine bağlı kalır ve yaklaşık işaretini korur.
 
-TXT: UTF-8 (BOM isteğe bağlı) veya BOM içeren UTF-16. Belirsiz kodlamalar tahmin edilmez; Türkçe harfler sessizce değiştirilemez. En fazla 120 KB dosya, 30.000 karakter / 3.000 boşlukla ayrılmış kelime ve 30 dakika video kabul edilir. Boşluk/satır düzeni altyazı blokları için tek boşluğa dönüşür; harfler, özel isimler ve noktalama kaynak metinden aynen alınır. ASS'nin özel kontrol işaretleri mevcut güvenli dışa aktarma kurallarına tabidir.
+Tüm işlem yereldir; mevcut Tiny/Base/Small modelleri `local_files_only=True` ile açılır, offline modu etkinleştirilir. faster-whisper'ın paketli VAD modeli kullanılır. 30 dakika video, 30.000 karakter/3.000 kelime sınırları korunur.
 
-## Modül sınırı ve çevrimdışı davranış
-
-- `engine/alignment.py`: metin doğrulama/TXT okuma, forced alignment ve sonuç incelemesi.
-- Worker işlemleri: `read_text` ve `align`; mevcut `transcribe`, `group`, `export` davranışları değişmedi.
-- `src/AlignmentPanel.tsx`: metin girişi ve kelime raporu.
-- `src/alignment.ts`: sonuç tipleri ve dışa aktarma koruması.
-- Model `local_files_only=True` ile açılır; yeni işlemde `HF_HUB_OFFLINE=1` kullanılır.
-- Ses yerel PyAV ile 16 kHz çözülür. stable-ts için `vad=False` seçilerek uzaktan Silero modeli yükleme yolu kullanılmaz. Bağımsız ASR kontrolü faster-whisper paketinin mevcut yerel ONNX VAD'ını kullanır.
-- stable-ts konsol çıktıları stderr'e yönlendirilir; JSON ilerleme protokolü korunur. Normal otomatik tanıma fonksiyonuna monkey-patch uygulanmaz.
-
-## Başarı ve uyarılar
-
-Kaynak kelimeler ile stable-ts token parçaları karakter aralıklarıyla eşlenir. Kütüphane metni eksiltmiş/değiştirmişse sonuç başarısızdır. Kaynak metin asla ASR çıktısıyla değiştirilmez. `repair_words` bu modda kullanılmaz: eksik zamanlar interpolasyonla doldurulmaz.
-
-Sıfır/geçersiz süreli kelimeler için en fazla beş kısa yerel akustik yeniden hizalama yapılır (`align_words`, en fazla 15 sn). Yeni sonuç yalnızca metni aynen koruyup geçersiz zaman sayısını azaltırsa kabul edilir. Zamanlar eşit bölünmez. Çözülemeyen kelimeler yine hata olarak raporlanır.
-
-Bağımsız ASR karşılaştırması `Ronaldo` + `'nun` gibi ayrı model tokenlarını kaynak metindeki `Ronaldo’nun` ile eşleyebilir. Karakter karşılaştırmasının her iki ucunda tam kelime sınırı aranır; `da` kelimesi `idmanda` içindeki alt diziyle doğrulanmaz. Tekrarlanan kelimelerde zaman uyumu kontrolü devam eder.
-
-Şu durumlar hata: eksik/sıfır/geçersiz/çakışan/video dışı zaman, metnin hizalamada kaybolması, bağımsız tanımayla zamansal olarak doğrulanan kelime oranının %60'ın altında olması veya tanımada eşleşmeyen konuşmanın %40'ı aşması. Hatalı sonuç bütün kaynak kelimeleri raporlar, fakat uygulanabilir `cues` ve `words` boş döner.
-
-Şu durumlar inceleme uyarısı: 40 ms altı kelime, `max(1.8 sn, medyan kelime süresi × 4)` üstü süre, akustik olasılığın 0.2 altında/eksik olması, bağımsız tanımanın doğrulayamadığı kelimeler ve ek/farklı konuşma. Karşılaştırma Türkçe İ/I kurallarını ve noktalama temizliğini yalnızca karşılaştırma anahtarında uygular; metin çıktısını değiştirmez. Tekrarlanan kelimeler sırayla eşlenir, zaman farkı da kontrol edilir.
-
-Bağımsız ASR de yanılabilir. Özellikle futbolcu isimleri, çok gürültülü tribün sesi, müzik, okumadaki tekrarlar veya konuşmayla farklılaşan metin uyarı/hata üretebilir. Görünen doğrulama oranı **kalibre edilmiş güven skoru değildir**. Atlanmış kelime ile ASR hatasını otomatik olarak kesin ayırdığımız iddia edilmez. Uyarı gösterimi zamanları düzeltmez; kullanıcı ilgili bölümü dinleyerek kararı verir. Düşük oranlı tamamen farklı metin engellenir; çok kısa metinlerde kontrol daha katı olabilir.
-
-## Oluşturmama sorununun düzeltmesi
-
-Kullanıcının 87 kelimelik gerçek örneğinde eski karşılaştırma ayrı ASR eklerini eksik kelime sayıyor, ayrıca tek sıfır süreli kelime tüm sonucu engelliyordu. Yerel önizleme sesinde hata yeniden üretildi. Kelime sınırı karşılaştırması ve kısa akustik yeniden hizalama sonrasında 87/87 kelime, 57 bağımsız doğrulama ve kullanılabilir altyazı blokları elde edildi (`needs_review`); kaynak yazım aynen korundu. SRT/ASS ve 1080×1920 sesli MP4 export ayrıca test edildi. Kullanıcı metni/video örneği Git'e eklenmez.
-
-Durum ve hatalar İşlemler panelinde gösterilir. Eşleştirme uyarıları altyazı editöründe ve ilgili satırlarda bulunur; ayrı alt rapor kaldırılmıştır. Son motor denemesinin özeti `.cache/diagnostics/last-alignment.json` altında tutulur: model, kelime sayıları, durum ve hata kodları. Metin/video içeriği kaydedilmez; her deneme önceki kaydı değiştirir. 23 Python testi, 6 arayüz mantık testi ve gerçek ses/hız/yanlış metin/sessizlik regresyonları geçmiştir.
-
-## Tekrarlanabilir testler
+## Doğrulama
 
 ```powershell
 .\.venv\Scripts\python.exe -m unittest discover -s tests -v
 npm run test:ui
 npm run build
-# Kurulu Microsoft Tolga sesi, PowerShell 7 ve indirilmiş Base modeli gerekir:
+# Mevcut Microsoft Tolga ve indirilmiş Base modeliyle:
 pwsh -NoProfile -File scripts/make-alignment-samples.ps1
 .\.venv\Scripts\python.exe scripts/test-alignment-real.py
-# Eski otomatik mod regresyonu (indirilmiş Tiny):
-.\.venv\Scripts\python.exe scripts/smoke.py
 ```
 
-14 Kasım 2026 testinde 18 Python testi ve 4 dışa aktarma koruma testi geçti. Gerçek ses testi 23 kelimelik Türkçe metinde 0.75×, 1×, 1.35× hızları kullandı; Arda Güler, İlkay Gündoğan, Fenerbahçe ve Beşiktaş yazımları korundu. Tüm kelime merkezleri bilinen cümle aralıklarına ±350 ms toleransla düştü. Kaynak ses cümleleri arasına 0.8 sn sessizlik eklendi; atempo hız değişimlerine göre referans aralıkları ölçeklendi. Üç sonuç da `needs_review` döndü (doğrulama sırasıyla %73.91, %82.61, %73.91); bunlar uyarısız başarı diye raporlanmadı.
-
-Farklı metin ve sessiz ses `failed`, seslendirmede bulunmayan ek kelime `needs_review` olarak yakalandı. Her hızda SRT/ASS, normal hızda MP4 üretildi. Rapor: `test-output/alignment/report.json`. Bu sentetik ses/cümle sınırı testidir; elle etiketlenmiş gerçek maç videosunda kelime sınırı doğruluk ölçümü değildir.
+Sentetik gerçek ses testi 0.75×/1×/1.35× hız, cümleler arası sessizlik, ortadaki konuşmanın metne dahil edilmemesi, tamamen farklı metin ve sessizliği içerir. Sözcük merkezleri bilinen cümle sınırlarında ±350 ms ile denetlenir; bu elle etiketlenmiş maç kaydında kelime doğruluk ölçümü değildir. Gerçek yerel projede ayrıca 77 kelimenin 47'si, 20 blok ve 32 metin dışı ASR kelimesi ile `needs_review` sonucu alındı. Kaynak dosyalar değiştirilmedi; özel içerik Git'e eklenmedi.

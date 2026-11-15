@@ -68,23 +68,23 @@ class AlignmentTests(unittest.TestCase):
         raw, heard = fixture('Arda Güler gol attı.')
         for invalid in (None,float('nan'),float('inf'),-1):
             with self.subTest(invalid=invalid):
-                raw[1]['start']=invalid
+                heard[1]['start']=invalid
                 result=assess('Arda Güler gol attı.',raw,heard,5)
-                self.assertEqual(result['status'],'failed')
-                self.assertEqual(result['cues'],[])
+                self.assertEqual(result['status'],'needs_review')
+                self.assertTrue(result['cues'])
                 self.assertIsNone(result['alignedWords'][1]['start'])
 
     def test_zero_overlap_outside_and_omitted_words(self):
         for change in ('zero','overlap','outside','missing'):
-            raw, heard = fixture('Arda Güler gol attı.')
-            if change=='zero': raw[1]['end']=raw[1]['start']
-            if change=='overlap': raw[1]['start']=0
-            if change=='outside': raw[-1]['end']=20
-            if change=='missing': raw.pop(1)
-            result=assess('Arda Güler gol attı.',raw,heard,5)
-            self.assertEqual(result['status'],'failed',change)
-            self.assertEqual(len(result['alignedWords']),4)
-            self.assertEqual(result['words'],[])
+            raw, heard = fixture('Arda Güler harika gol attı.')
+            if change=='zero': heard[1]['end']=heard[1]['start']
+            if change=='overlap': heard[1]['start']=0
+            if change=='outside': heard[-1]['end']=20
+            if change=='missing': heard.pop(1)
+            result=assess('Arda Güler harika gol attı.',raw,heard,5)
+            self.assertEqual(result['status'],'needs_review',change)
+            self.assertEqual(len(result['alignedWords']),5)
+            self.assertTrue(result['words'])
 
     def test_wrong_transcript_and_silence_fail(self):
         raw,_ = fixture('Fenerbahçe çok güzel oynadı.')
@@ -100,24 +100,47 @@ class AlignmentTests(unittest.TestCase):
         result=assess(text,raw,heard,10)
         self.assertEqual(result['status'],'needs_review')
         self.assertIn('unconfirmed_word',result['alignedWords'][2]['issues'])
-        self.assertEqual(' '.join(w['text'] for w in result['words']),text)
+        self.assertNotIn('bugün',[w['text'] for w in result['words']])
+        self.assertEqual(result['sourceText'],text)
 
     def test_repeated_word_wrong_occurrence_is_reported(self):
         raw,heard=fixture('Gol gol gol gol!')
         heard[-1].update(start=8,end=9)
         result=assess('Gol gol gol gol!',raw,heard,10)
         self.assertNotEqual(result['status'],'ok')
-        self.assertIn('time_disagreement',result['alignedWords'][-1]['issues'])
+        self.assertIsNone(result['alignedWords'][-1]['start'])
 
-    def test_low_probability_short_and_long_durations(self):
+    def test_short_and_long_asr_durations_are_visible(self):
         raw,heard=fixture('Arda Güler bugün gol attı.')
-        raw[0]['probability']=.01
-        raw[1]['end']=raw[1]['start']+.02
-        raw[-1]['end']=5
+        heard[1]['end']=heard[1]['start']+.02
+        heard[-1]['end']=5
         result=assess('Arda Güler bugün gol attı.',raw,heard,6)
         codes={i['code'] for i in result['issues']}
-        self.assertTrue({'low_probability','short_word','long_word'} <= codes)
+        self.assertTrue({'short_word','long_word'} <= codes)
         self.assertEqual(result['status'],'needs_review')
+
+    def test_narration_interview_narration_and_partial_source(self):
+        text='Arda Güler harika oynadı. Vinícius Júnior gol attı.'
+        raw,heard=fixture(text)
+        for w in heard[4:]:w['start']+=10;w['end']+=10
+        extra=[dict(text=t,start=3+i*.3,end=3.2+i*.3) for i,t in enumerate('Bugün röportaj için geldim tamamen başka bir konu hakkında konuşuyoruz hava güzel'.split())]
+        result=assess(text,[],heard[:4]+extra+heard[4:],20)
+        self.assertEqual(result['status'],'needs_review')
+        self.assertEqual(' '.join(w['text'] for w in result['words']),text)
+        self.assertTrue(all(c['end']<3 or c['start']>10 for c in result['cues']))
+        result=assess(text+' Bu cümle hiç okunmadı.',[],heard,20)
+        self.assertTrue(result['cues']);self.assertLess(result['coverage'],1)
+        self.assertTrue(all(w['start'] is None for w in result['alignedWords'][-4:]))
+        sparse=assess(text+' '+('Bu cümle hiç okunmadı. '*8),[],heard,20)
+        self.assertLess(sparse['coverage'],.6);self.assertTrue(sparse['cues'])
+
+    def test_variant_names_keep_original_and_common_words_are_not_anchors(self):
+        _,heard=fixture('Vinicius Junior Arda Guler gol attı.')
+        result=assess('Vinícius Júnior Arda Güler gol attı.',[],heard,5)
+        self.assertEqual(result['coverage'],1)
+        self.assertEqual(result['words'][0]['text'],'Vinícius')
+        _,heard=fixture('Bugün çok yağmur ve bir fırtına var.')
+        self.assertEqual(assess('Bir gol ve bir şut.',[],heard,5)['status'],'failed')
 
     def test_invalid_text(self):
         for value in ('','   ','!!!','x\x00','x'*30001,'a '*3001,None):
