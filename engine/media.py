@@ -40,13 +40,25 @@ def ffmpeg(args, duration, emit, cwd=None):
     with tempfile.TemporaryFile(dir=cwd or Path(__file__).resolve().parent.parent/'.cache') as err:
         p = subprocess.Popen([executable('ffmpeg'), '-hide_banner', '-nostdin', '-y', '-threads', '2', '-filter_threads', '2', *args, '-progress', 'pipe:1', '-nostats'], stdout=subprocess.PIPE, stderr=err, text=True, encoding='utf-8', errors='replace', cwd=cwd, creationflags=FLAGS)
         try:
+            metrics = {}
             for line in p.stdout:
-                if line.startswith('out_time_us='):
+                key, _, value = line.strip().partition('=')
+                if key in ('out_time_us', 'fps', 'speed', 'frame'):
                     try:
-                        seconds = max(0, int(line.split('=')[1])/1e6)
-                        report(emit, 'rendering', 'Video işleniyor', fraction(seconds, duration), processedSeconds=seconds, totalSeconds=duration)
+                        number = float(value.removesuffix('x'))
+                        if math.isfinite(number): metrics[key] = max(0, number)
                     except ValueError:
                         pass
+                elif key == 'progress':
+                    seconds = metrics.get('out_time_us', 0)/1e6
+                    fps, speed = metrics.get('fps'), metrics.get('speed')
+                    message = 'Video işleniyor'
+                    if fps is not None and speed is not None:
+                        message += f' · {fps:.1f} FPS · {speed:.2f}x'
+                    report(emit, 'rendering', message, fraction(seconds, duration),
+                           processedSeconds=seconds, totalSeconds=duration,
+                           fps=fps, speed=speed, frame=metrics.get('frame'))
+                    metrics = {}
             if p.wait():
                 err.seek(0, 2)
                 size = err.tell()
@@ -86,7 +98,7 @@ def export(path, output, cues, raw, kind, emit, effects=None):
     report(emit, 'preparing', 'Dışa aktarma hazırlanıyor')
     meta = probe(path)
     cues = validate_cues(cues, meta['duration'])
-    if not cues:
+    if not cues and kind != 'mp4':
         raise ValueError('Önce altyazı oluşturun')
     s = settings(raw)
     from engine.subtitle_styles import advanced_ass
@@ -103,8 +115,11 @@ def export(path, output, cues, raw, kind, emit, effects=None):
         if kind in ('ass', 'srt'):
             staged.write_text(render_ass() if kind == 'ass' else srt(cues), encoding='utf-8-sig')
         else:
-            (work/'captions.ass').write_text(render_ass(), encoding='utf-8-sig')
-            graph = video_filters(s['fit'], effects, work, meta['duration']) + ',ass=captions.ass'
+            captions = render_ass() if cues else ''
+            graph = video_filters(s['fit'], effects, work, meta['duration'])
+            if 'Dialogue:' in captions:
+                (work/'captions.ass').write_text(captions, encoding='utf-8-sig')
+                graph += ',ass=captions.ass'
             ffmpeg(['-i', meta['path'], '-map', '0:v:0', '-map', '0:a:0?', '-vf', graph, '-c:v', 'libx264', '-threads:v', '2', '-preset', 'fast', '-crf', '20', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', str(staged)], meta['duration'], emit, cwd=work)
         report(emit, 'verifying', 'Çıktı dosyası doğrulanıyor')
         size = verify_output(staged, kind, meta)
@@ -136,7 +151,7 @@ def verify_output(path, kind, source):
 def video_filters(fit, effects, work, duration, width=1080, height=1920):
     from engine.effects import filters
     resize = f'scale={width}:{height}:force_original_aspect_ratio=decrease,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2:black' if fit == 'pad' else f'scale={width}:{height}:force_original_aspect_ratio=increase,crop={width}:{height}'
-    return ','.join([resize, 'setsar=1', *filters(effects, work, duration)])
+    return ','.join([resize, 'setsar=1', *filters(effects, work, duration, width, height)])
 
 
 def effects_preview(path, cache, raw, effects, emit):

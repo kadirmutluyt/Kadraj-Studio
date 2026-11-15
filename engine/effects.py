@@ -90,17 +90,32 @@ def dust_ass(effect, duration):
     return '\n'.join(lines)+'\n'
 
 
-def filters(stack, work, duration):
+def vignette_mask(path, p, width, height):
+    # A static gain field, calculated once, not per channel per video frame.
+    xs = [((x-width/2)/(width/2))**2 for x in range(width)]
+    with Path(path).open('wb') as out:
+        out.write(f'P5\n{width} {height}\n255\n'.encode())
+        for y in range(height):
+            yy = ((y-height/2)/(height/2))**2
+            row = bytearray(width)
+            for x, xx in enumerate(xs):
+                u = min(1., max(0., (math.sqrt(xx+yy)-p['radius'])/p['softness']))
+                row[x] = round(255*(1-p['intensity']*u*u*(3-2*u)))
+            out.write(row)
+
+
+def filters(stack, work, duration, width=1080, height=1920):
     result = []
     for index, effect in enumerate(validate_stack(stack)):
         if not effect['enabled']:
             continue
         p = effect['parameters']
         if effect['type'] == 'vignette' and p['intensity']:
-            # Elliptical distance normalized to the final frame; smoothstep falloff.
-            u = f"clip((sqrt(pow((X-W/2)/(W/2),2)+pow((Y-H/2)/(H/2),2))-{p['radius']})/{p['softness']},0,1)"
-            gain = f"(1-{p['intensity']}*pow({u},2)*(3-2*{u}))"
-            result.append('geq='+':'.join(f"{c}='{c}(X,Y)*{gain}'" for c in ('r','g','b')))
+            filename = f'vignette-{index}.pgm'
+            vignette_mask(Path(work)/filename, p, width, height)
+            # Keep RGB multiplication semantics; gray->RGB conversion must not
+            # apply limited-range YUV expansion to the gain mask.
+            result.append(f'format=gbrp,null[v{index}];movie={filename},format=gbrp[m{index}];[v{index}][m{index}]blend=all_mode=multiply:repeatlast=1')
         elif effect['type'] == 'floating_dust' and p['density'] and p['opacity']:
             filename = f'dust-{index}.ass'
             (Path(work)/filename).write_text(dust_ass(effect,duration),encoding='utf-8')

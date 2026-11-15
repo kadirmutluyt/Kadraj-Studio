@@ -43,7 +43,7 @@ class EffectTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(dir=root) as d:
             stack=[effect('floating_dust'),effect('vignette',1)]
             graph=filters(stack,d,2)
-            self.assertTrue(graph[0].startswith('ass='));self.assertTrue(graph[1].startswith('geq='))
+            self.assertTrue(graph[0].startswith('ass='));self.assertTrue('blend=all_mode=multiply' in graph[1])
             self.assertEqual(dust_ass(stack[0],2),dust_ass(stack[0],2))
             self.assertIn('\\move(',dust_ass(stack[0],2))
             for e in stack:e['enabled']=False

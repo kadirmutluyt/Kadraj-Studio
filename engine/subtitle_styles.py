@@ -76,7 +76,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         def event(layer,tags,text):
             nonlocal header
             header+=f'Dialogue: {layer},{stamp(c["start"],True)},{stamp(c["end"],True)},Text,,0,0,0,,{{\\an7{tags}}}{text}\n'
-        event(0,motion(box['left'],box['top'])+f'\\bord0\\shad0\\1c{color(s["backgroundColor"])}\\1a{alpha(s["backgroundOpacity"])}\\p1',f'm 0 0 l {box["width"]:.2f} 0 {box["width"]:.2f} {box["height"]:.2f} 0 {box["height"]:.2f}')
+        if s['backgroundOpacity']:event(0,motion(box['left'],box['top'])+f'\\bord0\\shad0\\1c{color(s["backgroundColor"])}\\1a{alpha(s["backgroundOpacity"])}\\p1',f'm 0 0 l {box["width"]:.2f} 0 {box["width"]:.2f} {box["height"]:.2f} 0 {box["height"]:.2f}')
         font=f'\\fn{s["fontFamily"]}\\fs{s["fontSize"]}\\b{1 if s["bold"] else 0}\\i{1 if s["italic"] else 0}\\fsp{s["letterSpacing"]}\\shad0'
         for run in box['runs']:
             text=ass_text(run['text']);x,y=run['x'],run['y']
@@ -84,5 +84,5 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             tags=motion(x,y)+font+f'\\bord{s["outlineWidth"]}\\3c{color(s["outlineColor"])}\\3a{alpha(s["textOpacity"])}\\1c{color(s["color"])}\\1a{alpha(s["textOpacity"])}'
             if s['animation']=='highlight':
                 w=c['words'][run['index']];a=max(0,round((w['start']-c['start'])*1000));b=max(a+1,round((w['end']-c['start'])*1000));tags+=f'\\t({a},{a+1},\\1c{color(s["highlightColor"])})\\t({b},{b+1},\\1c{color(s["color"])})'
-            event(2,tags,text)
+            if s['textOpacity']:event(2,tags,text)
     return header
