@@ -46,6 +46,11 @@ class StyleTests(unittest.TestCase):
                 self.assertGreater(white(frames[0]),20);self.assertGreater(white(frames[1]),20)
         export(source,folder/'text.srt',[cue],{},'srt',lambda *a:None)
         self.assertIn(cue['text'],(folder/'text.srt').read_text(encoding='utf-8-sig'))
+        custom=style(dict(fontFamily='Times New Roman',italic=True,bold=False,fontSize=64,color='#FFFFFF',outlineColor='#0000FF',outlineWidth=3,shadowColor='#FF0000',shadowOpacity=.8,shadowX=-6,shadowY=8,backgroundColor='#002244',backgroundOpacity=.6,paddingX=30,paddingY=20,letterSpacing=2,lineSpacing=1.5,align='left',vertical='top',x=120,y=300))
+        multiline=dict(cue,text='İlkay Gündoğan\nVinícius Júnior')
+        output=folder/'custom.mp4';export(source,output,[multiline],{'subtitleStyle':custom},'mp4',lambda *a:None)
+        pixels=subprocess.check_output(['ffmpeg','-v','error','-ss','0.6','-i',str(output),'-frames:v','1','-vf','scale=270:480','-pix_fmt','rgba','-f','rawvideo','-'])
+        (folder/'custom-0.6.rgba').write_bytes(pixels);cases.append(dict(name='custom-0.6',style=custom,cue=multiline,time=.6))
         (folder/'fixtures.json').write_text(json.dumps(cases,ensure_ascii=False),encoding='utf-8')
 
 if __name__=='__main__':unittest.main()

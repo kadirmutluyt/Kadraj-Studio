@@ -18,8 +18,13 @@ pub async fn read_local(slot:String,path:Option<String>)->Result<Value,Value>{
         let file=target(&slot,path)?;
         if !file.exists(){return Ok(json!({"data":null}));}
         if std::fs::metadata(&file).map_err(error)?.len()>12_000_000{return Err(error("Kayıt boyutu sınırı aşıldı"));}
-        let data:Value=serde_json::from_slice(&std::fs::read(&file).map_err(error)?).map_err(error)?;
-        Ok(json!({"data":data}))
+        let parsed=serde_json::from_slice::<Value>(&std::fs::read(&file).map_err(error)?);
+        let (data,recovered)=match parsed {Ok(data)=>(data,false),Err(original)=>{
+            let backup=file.with_extension("json.bak");
+            let bytes=std::fs::read(backup).map_err(|_|error(original.to_string()))?;
+            (serde_json::from_slice::<Value>(&bytes).map_err(error)?,true)
+        }};
+        Ok(json!({"data":data,"recovered":recovered}))
     }).await.map_err(error)?
 }
 #[tauri::command]
@@ -34,7 +39,7 @@ pub async fn write_local(slot:String,path:Option<String>,data:Value)->Result<(),
         let result=(||{
             let mut output=std::fs::OpenOptions::new().write(true).create_new(true).open(&temp).map_err(error)?;
             output.write_all(&bytes).map_err(error)?;output.sync_all().map_err(error)?;drop(output);
-            if file.exists(){std::fs::copy(&file,file.with_extension("json.bak")).map_err(error)?;}
+            if file.exists() && serde_json::from_slice::<Value>(&std::fs::read(&file).map_err(error)?).is_ok(){std::fs::copy(&file,file.with_extension("json.bak")).map_err(error)?;}
             std::fs::rename(&temp,&file).map_err(error)?;Ok(())
         })();
         if result.is_err(){let _=std::fs::remove_file(&temp);}result
@@ -55,6 +60,9 @@ mod tests {
         assert_eq!(read["data"],first);
         tauri::async_runtime::block_on(write_local("project".into(),Some(path.clone()),json!({"text":"düzenlendi"}))).unwrap();
         let backup:Value=serde_json::from_slice(&std::fs::read(PathBuf::from(&path).with_extension("json.bak")).unwrap()).unwrap();assert_eq!(backup,first);
+        std::fs::write(&path,b"{broken").unwrap();
+        let recovered=tauri::async_runtime::block_on(read_local("project".into(),Some(path.clone()))).unwrap();
+        assert_eq!(recovered["data"],first);assert_eq!(recovered["recovered"],true);
         assert!(target("project",Some(folder.join("source.mp4").to_string_lossy().to_string())).is_err());
         std::fs::remove_dir_all(folder).unwrap();
     }

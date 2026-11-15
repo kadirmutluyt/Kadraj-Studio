@@ -2,12 +2,12 @@ import type { Cue, Word } from '../types.ts';
 export type Grouping=1|2|3|4|5|'auto';
 export interface Token {id:string;text:string;start:number|null;end:number|null;estimated:boolean}
 export interface EditCue extends Cue {words:Token[];style?:Record<string,unknown>}
-export interface SubtitleDocument {version:1;cues:EditCue[];grouping:Grouping}
+export interface SubtitleDocument {version:1;cues:EditCue[];grouping:Grouping;defaultStyle?:Record<string,unknown>}
 export const emptyDocument=():SubtitleDocument=>({version:1,cues:[],grouping:3});
 const parts=(text:string)=>text.trim().split(/\s+/u).filter(Boolean);
 const id=()=>crypto.randomUUID();
-export function fromRecognition(cues:Cue[],words:Word[]):SubtitleDocument {
-  return {version:1,grouping:3,cues:cues.map(c=>{
+export function fromRecognition(cues:Cue[],words:Word[],grouping:Grouping=3):SubtitleDocument {
+  return {version:1,grouping,cues:cues.map(c=>{
     const inside=words.filter(w=>w.start>=c.start-.001&&w.end<=c.end+.001);
     const tokens=parts(c.text);return {...c,id:id(),words:tokens.map((text,i)=>({id:id(),text,start:inside.length===tokens.length?inside[i].start:null,end:inside.length===tokens.length?inside[i].end:null,estimated:false}))};
   })};
@@ -26,7 +26,7 @@ export function regroupDocument(doc:SubtitleDocument,count:Grouping):SubtitleDoc
   for(const cue of doc.cues){if(JSON.stringify(style)!==JSON.stringify(cue.style)){flush();style=cue.style;}
     for(const word of cue.words){if(block.length&&word.start!-block.at(-1)!.end!>.45)flush();block.push(word);
       if(block.length>=(count==='auto'?5:count)||/[.!?…:;]["'”)]*$/.test(word.text)||(count==='auto'&&(block.map(w=>w.text).join(' ').length>=28||word.end!-block[0].start!>=1.8)))flush();}}
-  flush();return {version:1,cues:groups,grouping:count};
+  flush();return {...doc,cues:groups,grouping:count};
 }
 export function splitCue(doc:SubtitleDocument,cueId:string,index:number):SubtitleDocument {
   const c=doc.cues.find(c=>c.id===cueId);if(!c||index<1||index>=c.words.length)throw Error('Bölme noktası iki kelimenin arasında olmalı.');

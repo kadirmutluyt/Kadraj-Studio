@@ -18,10 +18,16 @@ try {
   const send=(method,params={})=>new Promise((resolve,reject)=>{const key=++id;pending.set(key,{resolve,reject});socket.send(JSON.stringify({id:key,method,params}));});
   await send('Page.enable');await send('Runtime.enable');await send('Runtime.addBinding',{name:'benchmarkPhase'});await send('Page.navigate',{url:`http://127.0.0.1:1438/tests/${suite}.html`});
   for(let i=0;i<100;i++){const ready=await send('Runtime.evaluate',{expression:'typeof window.runTests'});if(ready.result.value==='function')break;await new Promise(r=>setTimeout(r,100));}
+  if(suite==='subtitle-render'){
+    const payload=await send('Runtime.evaluate',{expression:'window.prepareLayouts()',awaitPromise:true,returnByValue:true});
+    if(payload.exceptionDetails)throw Error(JSON.stringify(payload.exceptionDetails));
+    const rendered=spawnSync(resolve('.venv/Scripts/python.exe'),['scripts/render-subtitle-layouts.py'],{input:JSON.stringify(payload.result.value),encoding:'utf8',windowsHide:true});
+    if(rendered.status!==0)throw Error(rendered.stderr||rendered.stdout);
+  }
   monitor=spawn(resolve('.venv/Scripts/python.exe'),['scripts/windows_metrics.py',String(process_.pid),metricsPath],{windowsHide:true,stdio:'inherit'});
   const before=await send('Runtime.getHeapUsage');
   const response=await send('Runtime.evaluate',{expression:'window.runTests()',awaitPromise:true,returnByValue:true});
-  if(response.exceptionDetails)throw Error(JSON.stringify(response.exceptionDetails));
+  if(response.exceptionDetails){const debug=await send('Runtime.evaluate',{expression:'JSON.stringify({prepared:window.prepared?.at(-1)?.cue.layout,drawn:window.debugBox,image:document.querySelector(\"canvas\")?.toDataURL()})'});const data=JSON.parse(debug.result.value||'{}');if(data.image)await writeFile(resolve('test-output/subtitle-render/actual.png'),Buffer.from(data.image.split(',')[1],'base64'));delete data.image;console.error(JSON.stringify(data));throw Error(response.exceptionDetails.text);}
   await send('HeapProfiler.collectGarbage');const after=await send('Runtime.getHeapUsage');
   await writeFile(metricsPath+'.stop','stop');await new Promise(r=>monitor.once('exit',r));
   const metrics=JSON.parse(await readFile(metricsPath,'utf8'));

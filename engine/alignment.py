@@ -127,8 +127,8 @@ def retry_invalid(words, duration, realign):
 def assess(text, aligned, recognized, duration, count=3):
     """Project aligner token pieces back to exact source words and audit them."""
     validate_text(text)
-    if count not in (2, 3):
-        raise ValueError('Kelime sayısı 2 veya 3 olmalı')
+    if count not in (1, 2, 3, 4, 5, 'auto'):
+        raise ValueError('Kelime sayısı 1–5 veya Otomatik olmalı')
     source = text.split()
     words = [dict(index=i, text=t, start=None, end=None, probability=None, issues=[]) for i, t in enumerate(source)]
     issues = []
