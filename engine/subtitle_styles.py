@@ -43,6 +43,7 @@ def valid_layout(raw,text,s):
     if not isinstance(raw,dict) or not isinstance(raw.get('runs'),list) or len(raw['runs'])>500:raise ValueError('Geçersiz yazı yerleşimi')
     for k in ['left','top','width','height']:
         if type(raw.get(k)) not in (int,float) or not math.isfinite(raw[k]) or not -4000<=raw[k]<=4000:raise ValueError('Geçersiz yazı yerleşimi')
+    if 'baseline' in raw and (type(raw['baseline']) not in (int,float) or not math.isfinite(raw['baseline']) or not 0<=raw['baseline']<=400):raise ValueError('Geçersiz font tabanı')
     if ' '.join(r.get('text','') for r in raw['runs'])!=' '.join(text.split()):raise ValueError('Yerleşim metinle uyuşmuyor')
     for i,r in enumerate(raw['runs']):
         if r.get('index')!=i:raise ValueError('Geçersiz kelime sırası')
@@ -67,7 +68,14 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 '''
     for c in cues:
         s=style({**(base or {}),**(c.get('style') or {})});box=valid_layout(c.get('layout'),c['text'],s);duration=round(min(c['end']-c['start'],s['animationDuration']/s['animationSpeed'])*1000)
-        if s['animation']=='highlight' and (len(c.get('words',[]))!=len(box['runs']) or any(w.get('start') is None or w.get('end') is None for w in c['words'])):raise ValueError('Word Highlight için kelime zamanları gerekir; önce yaklaşık zamanları onaylayın.')
+        if s['animation']=='highlight':
+            if len(c.get('words',[]))!=len(box['runs']):raise ValueError('Word Highlight için her kelimenin zamanı gerekir.')
+            cursor=c['start']
+            for i,w in enumerate(c['words']):
+                a,b=w.get('start'),w.get('end')
+                if type(a) not in (int,float) or type(b) not in (int,float) or not math.isfinite(a) or not math.isfinite(b) or a<cursor-.001 or b<=a or b>c['end']+.001:
+                    raise ValueError(f'Word Highlight: {c["start"]:.2f} sn bloğunda {i+1}. kelimenin zamanını düzeltin.')
+                cursor=b
         def motion(x,y):
             if s['animation']=='slide':return f'\\move({x:.2f},{y+s["animationIntensity"]*200:.2f},{x:.2f},{y:.2f},0,{duration})'
             if s['animation']=='pop':
@@ -77,9 +85,13 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             nonlocal header
             header+=f'Dialogue: {layer},{stamp(c["start"],True)},{stamp(c["end"],True)},Text,,0,0,0,,{{\\an7{tags}}}{text}\n'
         if s['backgroundOpacity']:event(0,motion(box['left'],box['top'])+f'\\bord0\\shad0\\1c{color(s["backgroundColor"])}\\1a{alpha(s["backgroundOpacity"])}\\p1',f'm 0 0 l {box["width"]:.2f} 0 {box["width"]:.2f} {box["height"]:.2f} 0 {box["height"]:.2f}')
-        font=f'\\fn{s["fontFamily"]}\\fs{s["fontSize"]}\\b{1 if s["bold"] else 0}\\i{1 if s["italic"] else 0}\\fsp{s["letterSpacing"]}\\shad0'
+        from engine.fonts import ass_metrics
+        metrics=ass_metrics(s['fontFamily'],s['bold'],s['italic'])
+        ass_size=s['fontSize']*metrics['scale']
+        font=f'\\fn{s["fontFamily"]}\\fs{ass_size:.4f}\\b{1 if s["bold"] else 0}\\i{1 if s["italic"] else 0}\\fsp{s["letterSpacing"]}\\shad0'
         for run in box['runs']:
             text=ass_text(run['text']);x,y=run['x'],run['y']
+            if 'baseline' in box:y+=box['baseline']-s['fontSize']*metrics['ascent']
             if s['shadowOpacity']:event(1,motion(x+s['shadowX'],y+s['shadowY'])+font+f'\\bord0\\1c{color(s["shadowColor"])}\\1a{alpha(s["shadowOpacity"])}',text)
             tags=motion(x,y)+font+f'\\bord{s["outlineWidth"]}\\3c{color(s["outlineColor"])}\\3a{alpha(s["textOpacity"])}\\1c{color(s["color"])}\\1a{alpha(s["textOpacity"])}'
             if s['animation']=='highlight':

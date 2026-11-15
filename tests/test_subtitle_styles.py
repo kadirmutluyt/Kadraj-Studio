@@ -18,6 +18,9 @@ class StyleTests(unittest.TestCase):
         self.assertIn('İlkay',rendered);self.assertIn('Gündoğan',rendered)
         box=layout(c['text'],s);self.assertGreater(box['width'],60);self.assertAlmostEqual(box['height'],56*1.5+40)
         with self.assertRaises(ValueError):advanced_ass([dict(c,words=[])],dict(animation='highlight'))
+        for bad in [None,float('nan'),-.5,.7]:
+            broken=copy.deepcopy(c);broken['words'][0]['start']=bad
+            with self.assertRaises(ValueError):advanced_ass([broken],dict(animation='highlight'))
 
     def test_real_mp4_animation_and_srt(self):
         folder=Path('test-output/subtitle-render').resolve();folder.mkdir(parents=True,exist_ok=True)
@@ -51,6 +54,13 @@ class StyleTests(unittest.TestCase):
         output=folder/'custom.mp4';export(source,output,[multiline],{'subtitleStyle':custom},'mp4',lambda *a:None)
         pixels=subprocess.check_output(['ffmpeg','-v','error','-ss','0.6','-i',str(output),'-frames:v','1','-vf','scale=270:480','-pix_fmt','rgba','-f','rawvideo','-'])
         (folder/'custom-0.6.rgba').write_bytes(pixels);cases.append(dict(name='custom-0.6',style=custom,cue=multiline,time=.6))
+        for name,animation,spacing in [('spacingnone','none',0),('spacinghighlight','highlight',0),('spacingtracking','highlight',2),('spacingliteral','none',0)]:
+            text='Arda   Güler\u00a0Vinícius\u2009Júnior'
+            if name=='spacingliteral':text=r'Arda {Güler} \N gol!'
+            sc=dict(cue,text=text,words=[dict(text=w,start=i*.35,end=(i+1)*.35) for i,w in enumerate(text.split())])
+            ss=style(dict(fontSize=72,animation=animation,letterSpacing=spacing,outlineWidth=0,backgroundOpacity=0,shadowOpacity=0))
+            export(source,folder/(name+'.mp4'),[sc],{'subtitleStyle':ss},'mp4',lambda *a:None)
+            cases.append(dict(name=name+'-0.6',style=ss,cue=sc,time=.6,checkSpacing=True))
         (folder/'fixtures.json').write_text(json.dumps(cases,ensure_ascii=False),encoding='utf-8')
 
 if __name__=='__main__':unittest.main()

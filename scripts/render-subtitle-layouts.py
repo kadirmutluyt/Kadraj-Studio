@@ -9,6 +9,7 @@ from engine.media import export
 folder=ROOT/'test-output/subtitle-render'
 sys.stdin.reconfigure(encoding='utf-8')
 data=json.loads(sys.stdin.read());rendered=set()
+(folder/'browser-layouts.json').write_text(json.dumps(data,ensure_ascii=False),encoding='utf8')
 for case in data:
     name=case['name']
     if not name or any(c not in 'abcdefghijklmnopqrstuvwxyz0123456789-.' for c in name):raise ValueError('Invalid fixture name')

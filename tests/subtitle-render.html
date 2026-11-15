@@ -10,7 +10,14 @@ window.runTests=async()=>{
   let error=0;for(let i=0;i<actual.length;i++)if(i%4!==3)error+=Math.abs(actual[i]-expected[i]);
   const bounds=data=>{let minX=270,minY=480,maxX=0,maxY=0;for(let i=0;i<270*480;i++)if(data[i*4]>20&&data[i*4+1]>18){const x=i%270,y=Math.floor(i/270);minX=Math.min(minX,x);maxX=Math.max(maxX,x);minY=Math.min(minY,y);maxY=Math.max(maxY,y);}return [minX,minY,maxX,maxY];};
   const a=bounds(actual),b=bounds(expected),delta=Math.max(...a.map((n,i)=>Math.abs(n-b[i]))),mae=error/(270*480*3);
-  results.push({name:item.name,mae,boundsDelta:delta,actualBounds:a,renderBounds:b});if(delta>8||mae>5)throw Error(JSON.stringify(results));
+  let spacingDelta=null;
+  if(item.checkSpacing){
+   const edges=data=>box.runs.map(run=>{let lo=270,hi=-1;const left=Math.max(0,Math.floor(run.x*.25)),right=Math.min(269,Math.ceil((run.x+run.width)*.25));for(let y=Math.max(0,Math.floor(run.y*.25)-2);y<Math.min(480,Math.ceil((run.y+item.style.fontSize)*.25)+4);y++)for(let x=left;x<=right;x++){const i=(y*270+x)*4;if(data[i]>130&&data[i+1]>110){lo=Math.min(lo,x);hi=Math.max(hi,x);}}return [lo,hi];});
+   const aa=edges(actual),bb=edges(expected),diff=[];
+   for(let i=1;i<box.runs.length;i++)if(box.runs[i].y===box.runs[i-1].y){if(aa[i][1]<0||bb[i][1]<0)throw Error('Missing rendered word');diff.push(Math.abs((aa[i][0]-aa[i-1][1])-(bb[i][0]-bb[i-1][1])));}
+   spacingDelta=Math.max(0,...diff);if(spacingDelta>2)throw Error('Word spacing diverged: '+item.name+' '+spacingDelta);
+  }
+  results.push({spacingDelta,name:item.name,mae,boundsDelta:delta,actualBounds:a,renderBounds:b});if(delta>8||mae>5)throw Error(JSON.stringify(results));
  }
  const result={status:'passed',subtitleComparisons:results};document.querySelector('#result').textContent=JSON.stringify(result);return result;
 };

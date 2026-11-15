@@ -1,9 +1,11 @@
 import type { EditCue } from './document';
 import type { SubtitleStyle } from './style';
-export interface Layout {left:number;top:number;width:number;height:number;runs:{text:string;index:number;x:number;y:number;width:number}[]}
+export interface Layout {left:number;top:number;width:number;height:number;baseline?:number;runs:{text:string;index:number;x:number;y:number;width:number}[]}
 export function layoutSubtitle(ctx:CanvasRenderingContext2D,text:string,s:SubtitleStyle):Layout {
   ctx.font=`${s.italic?'italic ':''}${s.bold?'bold ':''}${s.fontSize}px "${s.fontFamily}"`;
   ctx.letterSpacing=`${s.letterSpacing}px`;
+  ctx.textBaseline='top';
+  const baseline=-ctx.measureText('Mg').alphabeticBaseline;
   const measure=(t:string)=>ctx.measureText(t).width;
   const space=measure(' '),lines:{text:string;index:number;width:number}[][]=[];let line:typeof lines[number]=[],width=0,index=0;
   const flush=()=>{lines.push(line);line=[];width=0;};
@@ -17,7 +19,7 @@ export function layoutSubtitle(ctx:CanvasRenderingContext2D,text:string,s:Subtit
   const ax=s.align==='left'?0:s.align==='center'?.5:1,ay=s.vertical==='top'?0:s.vertical==='middle'?.5:1;
   const left=s.x-total*ax,top=s.y-height*ay,runs:Layout['runs']=[];
   lines.forEach((l,i)=>{let x=left+s.paddingX+(content-widths[i])*ax;for(const w of l){runs.push({...w,x,y:top+s.paddingY+i*s.fontSize*s.lineSpacing});x+=w.width+space;}});
-  return {left,top,width:total,height,runs};
+  return {left,top,width:total,height,baseline,runs};
 }
 export function animationState(s:SubtitleStyle,time:number,start:number,end=Infinity) {
   const duration=Math.max(.001,Math.min(end-start,s.animationDuration/s.animationSpeed)),t=Math.max(0,Math.min(1,(time-start)/duration));

@@ -32,3 +32,21 @@ def measure(style):
         return size.cx+max(0,len(text)-1)*style['letterSpacing']
     def close():g.SelectObject(dc,previous);g.DeleteObject(font);g.DeleteDC(dc)
     return width,close
+
+@lru_cache(maxsize=128)
+def ass_metrics(family,bold,italic):
+    """CSS uses EM pixels; libass uses OS/2 WinAscent+WinDescent pixels."""
+    import struct
+    dc=g.CreateCompatibleDC(None);f=LOGFONT();f.height=-64;f.weight=700 if bold else 400;f.italic=italic;f.charset=1;f.face=family
+    font=g.CreateFontIndirectW(c.byref(f));previous=g.SelectObject(dc,font)
+    g.GetFontData.argtypes=[w.HDC,w.DWORD,w.DWORD,c.c_void_p,w.DWORD];g.GetFontData.restype=w.DWORD
+    def table(tag,size):
+        buffer=c.create_string_buffer(size)
+        if g.GetFontData(dc,int.from_bytes(tag,'little'),0,buffer,size)!=size:raise ValueError('Font metrikleri okunamadı: '+family)
+        return buffer.raw
+    try:
+        em=struct.unpack_from('>H',table(b'head',20),18)[0]
+        os2=table(b'OS/2',78);asc,desc=struct.unpack_from('>HH',os2,74)
+        if not em or not asc+desc:raise ValueError('Geçersiz font metrikleri: '+family)
+        return dict(scale=(asc+desc)/em,ascent=asc/em)
+    finally:g.SelectObject(dc,previous);g.DeleteObject(font);g.DeleteDC(dc)

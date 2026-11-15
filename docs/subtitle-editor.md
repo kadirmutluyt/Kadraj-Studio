@@ -24,7 +24,8 @@ Pop, Fade ve Slide Up süre/hız ile; Pop ve Slide Up yoğunlukla ayarlanır. Wo
 
 Önizleme tek, çözünürlüğü sınırlı Canvas2D katmanında çalışır; değişikliklerde FFmpeg çalıştırılmaz. Video frame callback ile seek/oynatma takip edilir; gizli/duraklatılmış durumda sürekli iş yapılmaz. Altyazı video efektlerinin üstündedir. Export tarayıcının ölçtüğü satır/kelime konumlarını doğrular, ASS çizim arka planı, ayrı gölge/metin katmanları ve libass animasyon etiketleri kullanır. SRT düz metin/zaman formatıdır; stil/animasyon içermez.
 
-Canvas ve libass font rasterizasyonu aynı değildir. Test edilen 270×480 karelerde standart font/animasyonlarda en fazla 3, çok satırlı italik Times New Roman örneğinde 7 piksel yazı sınırı farkı ölçüldü (1080p'de orantılı büyür). Harf kenarları ve font metrikleri birebir eşit değildir; tüm Windows fontları için görsel eşitlik iddiası yoktur. Font bulunamazsa export sessiz başka font seçmek yerine hata verir. Doğrudan Python export çağrıları tarayıcı yerleşimi verilmezse GDI ölçülerini kullanır.
+Canvas ve libass font rasterizasyonu aynı değildir. ASS/CSS font ölçeği ve baseline farkı düzeltildi; güncel 20 gerçek render karşılaştırmasında standart örneklerde 1, italik Times New Roman örneğinde 3 piksel sınır farkı ölçüldü (270×480). Kelime aralığı farkı 1–2 piksel; 1080p'de orantılı büyüyebilir. Tüm Windows fontları için piksel eşitliği iddiası yoktur. [Kök neden ve ölçümler](subtitle-render-fixes.md). Font bulunamazsa veya metrik okunamazsa export sessiz başka font seçmek yerine hata verir. Doğrudan Python export çağrıları tarayıcı yerleşimi verilmezse GDI ölçülerini kullanır; tarayıcı baseline hizalaması yalnız arayüz payload'ında bulunur.
+
 
 ## Preset'ler
 
@@ -35,7 +36,7 @@ Kadraj Yellow (#FFD700, %15 siyah arka plan), Clean White ve Bold Sports değiş
 - Python testleri gerçek MP4 render, animasyon kare değişimleri, Türkçe/özel isimler, ASS/SRT ve eski altyazı/efekt regresyonlarını kapsar.
 - Node testleri düzenlenmiş metnin gruplamada korunması, belirsiz zaman kararı, bölme/birleştirme, history, proje roundtrip, otomatik kayıt kuyruğu ve preset CRUD/geri yüklemeyi kapsar.
 - Rust `project::tests` Windows'ta gerçek atomik dosya yazma/okuma, yedek ve bozuk kayıttan kurtarmayı çalıştırır.
-- Edge headless testinde gerçek tarayıcı yerleşimi FFmpeg export'a gönderilir; 16 önizleme/render karesi kıyaslanır. Native Tauri arayüzünün tüm etkileşimleri elle sınanmadı.
+- Edge headless testinde gerçek tarayıcı yerleşimi FFmpeg export'a gönderilir; 20 önizleme/render karesi kıyaslanır. Native Tauri arayüzünün tüm etkileşimleri elle sınanmadı.
 
 Komutlar: `npm run test:ui`, `npm run build`, `.\.venv\Scripts\python.exe -m unittest discover -s tests -q`, `cargo test --manifest-path src-tauri/Cargo.toml project::tests`. Görsel test için Vite'ı `npm run dev -- --port 1438` ile açıp `node scripts/test-gpu-preview.mjs subtitle-render` çalıştırın (önce Python stil testleri fixture üretir). Production EXE/MSI üretilmez; Rust testi yalnızca geliştirme test binary'sidir.
 
