@@ -9,3 +9,5 @@ src-tauri/target/
 src-tauri/gen/
 test-output/
 *.log
+
+projects/

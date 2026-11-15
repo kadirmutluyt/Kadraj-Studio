@@ -20,7 +20,7 @@ def settings(raw):
         raise ValueError('Geçersiz yazı rengi')
     for key, low, high in [('fontSize', 24, 120), ('backgroundOpacity', 0, 1), ('marginBottom', 100, 800)]:
         s[key] = min(high, max(low, number(s[key], DEFAULT[key])))
-    if s['wordsPerBlock'] not in (2, 3) or s['fit'] not in ('pad', 'crop'):
+    if s['wordsPerBlock'] not in (1, 2, 3, 4, 5, 'auto') or s['fit'] not in ('pad', 'crop'):
         raise ValueError('Geçersiz gruplama veya görüntü politikası')
     return s
 
@@ -45,8 +45,8 @@ def repair_words(segments, duration):
 
 
 def group_words(words, count=3):
-    if count not in (2, 3):
-        raise ValueError('Kelime sayısı 2 veya 3 olmalı')
+    if count not in (1, 2, 3, 4, 5, 'auto'):
+        raise ValueError('Kelime sayısı 1–5 veya Otomatik olmalı')
     groups, block = [], []
     def flush():
         if block:
@@ -56,7 +56,7 @@ def group_words(words, count=3):
         if block and word['start'] - block[-1]['end'] > .45:
             flush()
         block.append(word)
-        if len(block) >= count or re.search(r'[.!?…:;]["\x27”)]*$', word['text']):
+        if len(block) >= (5 if count == 'auto' else count) or (count == 'auto' and (len(' '.join(w['text'] for w in block)) >= 28 or word['end']-block[0]['start'] >= 1.8)) or re.search(r'[.!?…:;]["\x27”)]*$', word['text']):
             flush()
     flush()
     return groups

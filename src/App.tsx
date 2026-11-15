@@ -1,5 +1,5 @@
 import { type CSSProperties, useEffect, useMemo, useCallback, useRef, useState, useSyncExternalStore } from 'react';
-import { convertFileSrc, isTauri } from '@tauri-apps/api/core';
+import { invoke, convertFileSrc, isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { open, save, confirm } from '@tauri-apps/plugin-dialog';
 import { initialPreset, type Cue, type Word, type Media, type Preset } from './types';
@@ -16,6 +16,10 @@ import { LiveEffects } from './effects/LiveEffects';
 import type { LiveStatus } from './effects/live';
 import { qualities, type PreviewQuality } from './effects/particles';
 
+import { emptyDocument, fromRecognition, editText, regroupDocument, estimateTimes, splitCue, mergeCue, timeCue, changeHistory, undoHistory, redoHistory, type History, type SubtitleDocument, type Grouping } from './subtitles/document';
+import { useProject } from './subtitles/useProject';
+import { validateProject, type Project } from './subtitles/project';
+
 import { Splitter } from './editor/Splitter';
 
 const time = (v: number) => `${Math.floor(v / 60).toString().padStart(2, '0')}:${(v % 60).toFixed(2).padStart(5, '0')}`;
@@ -31,9 +35,13 @@ export default function App() {
   const [timelineHeight, setTimelineHeight] = useState(220);
   const [selectedId, setSelectedId] = useState<string>();
   const [playing, setPlaying] = useState(false);
+  const [projectSource,setProjectSource]=useState<string>();
   const [media, setMedia] = useState<Media>();
-  const [cues, setCues] = useState<Cue[]>([]);
-  const [words, setWords] = useState<Word[]>([]);
+  const [history,setHistory]=useState<History>({past:[],present:emptyDocument(),future:[]});
+  const doc=history.present,cues=doc.cues;
+  const [splitAt,setSplitAt]=useState(1);
+  const commit=(next:SubtitleDocument,key?:string)=>setHistory(h=>changeHistory(h,next,key));
+  const undo=()=>setHistory(undoHistory),redo=()=>setHistory(redoHistory);
   const [preset, setPreset] = useState<Preset>(initialPreset);
   const [model, setModel] = useState('base');
   const [mode, setMode] = useState<'auto' | 'align'>('auto');
@@ -93,7 +101,7 @@ export default function App() {
     const path = await open({ multiple: false, filters: [{ name: 'Video', extensions: ['mp4', 'mov', 'mkv'] }] });
     if (!path) return;
     const result = await task<Media>({ action: 'import', path });
-    if (result) { setMedia(result); setSelectedId(undefined); setPlaying(false); setCues([]); setWords([]); setPosition(0); setAlignment(undefined); }
+    if (result) { setMedia(result); setProjectSource(result.path); setSelectedId(undefined); setPlaying(false); setHistory({past:[],present:emptyDocument(),future:[]}); setPosition(0); setAlignment(undefined); }
   }
   async function recognize() {
     if (!media) return;
@@ -103,13 +111,13 @@ export default function App() {
       if (result) {
         setAlignment(result);
         if (result.status !== 'failed') {
-          setCues(result.cues); setWords(result.words);
+          commit(fromRecognition(result.cues,result.words));
         }
       }
       return;
     }
     const result = await task<{ cues: Cue[]; words: Word[] }>({ action: 'transcribe', path: media.path, model, count: preset.wordsPerBlock });
-    if (result) { setCues(result.cues); setWords(result.words); setAlignment(undefined); }
+    if (result) { commit(fromRecognition(result.cues,result.words)); setAlignment(undefined); }
   }
   async function loadScript() {
     const path = await open({ multiple: false, filters: [{ name: 'Seslendirme metni', extensions: ['txt'] }] });
@@ -117,14 +125,13 @@ export default function App() {
     const result = await task<{ text: string }>({ action: 'read_text', path });
     if (result) { setScript(result.text); }
   }
-  async function regroup(count: 2 | 3) {
-    if (words.length && !await confirm('Yeniden gruplama metin düzenlemelerini ilk tanıma sonucuna döndürür. Devam edilsin mi?')) return;
-    if (words.length) {
-      const result = await task<{ cues: Cue[] }>({ action: 'group', words, count });
-      if (!result) return;
-      setCues(result.cues);
+  async function regroup(count:Grouping) {
+    try {commit(regroupDocument(doc,count));setPreset(p=>({...p,wordsPerBlock:count}));}
+    catch(error) {
+      if(await confirm('Kelime sayısı değişen düzenlemeler var. Metni koruyup kelime zamanlarını altyazı aralığına yaklaşık olarak dağıtmak ister misiniz? Hayır: mevcut düzenlemeler ve gruplama aynen kalır.',{title:'Zamanlama seçimi'})) {
+        commit(regroupDocument(estimateTimes(doc),count));setPreset(p=>({...p,wordsPerBlock:count}));tasks.notify('warning','Metin korundu; yeni kelime zamanları yaklaşık. Dinleyerek kontrol edin.');
+      } else tasks.notify('info',String(error));
     }
-    setPreset(p => ({ ...p, wordsPerBlock: count }));
   }
   async function exportFile(kind: 'mp4' | 'srt' | 'ass') {
     if (!media) return;
@@ -149,9 +156,19 @@ export default function App() {
   const scale = width / 1080;
   const exportDisabled = busy || !cues.length || !canExportAlignment(alignment, script);
 
+  const projectSnapshot=useMemo(()=>({format:'kadraj-project' as const,version:1 as const,document:doc,media:projectSource?{path:projectSource}:undefined,settings:preset as unknown as Record<string,unknown>,effects,script,alignment}),[doc,projectSource,preset,effects,script,alignment]);
+  async function restoreProject(project:Project) {
+    setMedia(undefined);setProjectSource(project.media?.path);
+    setHistory({past:[],present:project.document,future:[]});setPreset(project.settings as unknown as Preset);setEffects(project.effects as Effect[]);setScript(project.script);setAlignment(project.alignment as AlignmentResult|undefined);setSelectedId(undefined);
+    if(project.media){const result=await task<Media>({action:'import',path:project.media.path});if(result)setMedia(result);else tasks.notify('error','Proje düzenlemeleri yüklendi ancak kaynak video açılamadı. Kaynak yolu ve dosyayı kontrol edin.');}
+  }
+  const projectStore=useProject(projectSnapshot,restoreProject);
+  async function saveProjectCopy(){await projectStore.flush();const path=await save({defaultPath:'kadraj.kadraj.json',filters:[{name:'Kadraj projesi',extensions:['json']}]});if(path){await invoke('write_local',{slot:'project',path,data:{...projectSnapshot,updatedAt:new Date().toISOString()}});tasks.notify('success','Proje dosyası kaydedildi.');}}
+  async function openProject(){await projectStore.flush();const path=await open({multiple:false,filters:[{name:'Kadraj projesi',extensions:['json']}]});if(path){const result=await invoke<{data:unknown}>('read_local',{slot:'project',path});await restoreProject(validateProject(result.data));projectStore.enable();}}
+  useEffect(()=>{const key=(event:KeyboardEvent)=>{if(busy||!(event.ctrlKey||event.metaKey)||event.altKey)return;const k=event.key.toLowerCase();if(k==='z'||k==='y'){event.preventDefault();if(k==='y'||event.shiftKey)redo();else undo();}};window.addEventListener('keydown',key);return()=>window.removeEventListener('keydown',key);},[busy]);
   const selected = cues.find(c => c.id === selectedId);
   return <main style={{ '--left-width': `${leftWidth}px`, '--right-width': `${rightWidth}px`, '--timeline-height': `${timelineHeight}px` } as CSSProperties}>
-    <header><div className="brand">K<span>▧</span></div><div><h1>Kadraj Studio</h1><p>YEREL ALTYAZI ATÖLYESİ</p></div><span className="privacy">● Videolarınız cihazınızda kalır</span></header>
+    <header><div className="brand">K<span>▧</span></div><div><h1>Kadraj Studio</h1><p>YEREL ALTYAZI ATÖLYESİ</p></div><div className="project-actions"><button disabled={busy} onClick={()=>void safely(openProject)}>Proje aç</button><button disabled={busy} onClick={()=>void safely(saveProjectCopy)}>Farklı kaydet</button><button disabled={busy||!history.past.length} onClick={undo}>↶</button><button disabled={busy||!history.future.length} onClick={redo}>↷</button></div><span className="privacy">● Videolarınız cihazınızda kalır</span></header>
     {!isTauri() && <aside className="error">Tarayıcı görünümü. Dosya ve motor işlemleri için <code>npm run tauri dev</code> kullanın.</aside>}
     <ActiveTask/>
     <div className="workspace">
@@ -188,9 +205,11 @@ export default function App() {
       </section>
       <Splitter label="Sağ panel genişliği" value={rightWidth} min={220} max={420} reverse onChange={setRightWidth}/>
       <section className="panel inspector"><h2><span>Öğe ayarları</span></h2><div className="panel-scroll">
-        {selected ? <div className="selected-cue"><h3>Seçili altyazı</h3><p className="hint">{time(selected.start)} → {time(selected.end)}</p><textarea aria-label="Seçili altyazı metni" disabled={busy} value={selected.text} onChange={e => setCues(all => all.map(c => c.id === selected.id ? {...c,text:e.target.value} : c))}/><CueWarning result={alignment} cue={selected}/></div> : <p className="hint">Düzenlemek için alttaki listeden bir altyazı seçin.</p>}
+        {selected ? <div className="selected-cue"><h3>Seçili altyazı</h3><p className="hint">{time(selected.start)} → {time(selected.end)}</p><textarea aria-label="Seçili altyazı metni" disabled={busy} value={selected.text} onChange={e => commit(editText(doc,selected.id,e.target.value),'text:'+selected.id)}/><CueWarning result={alignment} cue={selected}/>{selected.words.some(w=>w.start===null||w.estimated)&&<p className="hint">⚠ Kelime zamanları eksik veya yaklaşık.</p>}
+        <div className="row"><input aria-label="Bölme kelimesi" type="number" min={1} max={Math.max(1,selected.words.length-1)} value={splitAt} onChange={e=>setSplitAt(Number(e.target.value))}/><button disabled={busy} onClick={()=>void safely(async()=>commit(splitCue(doc,selected.id,splitAt)))}>Böl</button><button disabled={busy} onClick={()=>void safely(async()=>commit(mergeCue(doc,selected.id)))}>Sonrakiyle birleştir</button></div>
+        <label>Başlangıç (sn)<input key={selected.id+'start'+selected.start} type="number" step="0.01" defaultValue={selected.start} onBlur={e=>void safely(async()=>commit(timeCue(doc,selected.id,Number(e.target.value),selected.end,media?.duration??selected.end)))}/></label><label>Bitiş (sn)<input key={selected.id+'end'+selected.end} type="number" step="0.01" defaultValue={selected.end} onBlur={e=>void safely(async()=>commit(timeCue(doc,selected.id,selected.start,Number(e.target.value),media?.duration??selected.end)))}/></label></div> : <p className="hint">Düzenlemek için alttaki listeden bir altyazı seçin.</p>}
         <h3>Altyazı stili · tüm bloklar</h3>        <fieldset disabled={busy}><div className="preset">● {preset.name}</div>
-          <label>Blok başına kelime<select value={preset.wordsPerBlock} onChange={e => void safely(() => regroup(Number(e.target.value) as 2 | 3))}><option value={2}>2 kelime</option><option value={3}>3 kelime</option></select></label>
+          <label>Blok başına kelime<select value={preset.wordsPerBlock} onChange={e => void safely(() => regroup(e.target.value==='auto'?'auto':Number(e.target.value) as Grouping))}>{[1,2,3,4,5].map(n=><option key={n} value={n}>{n} kelime</option>)}<option value="auto">Otomatik</option></select></label>
           <label>Yazı boyutu <output>{preset.fontSize} px</output><input type="range" min="24" max="120" value={preset.fontSize} onChange={e => setPreset(p => ({ ...p, fontSize: +e.target.value }))}/></label>
           <label>Siyah arka plan <output>%{Math.round(preset.backgroundOpacity * 100)}</output><input type="range" min="0" max="1" step="0.01" value={preset.backgroundOpacity} onChange={e => setPreset(p => ({ ...p, backgroundOpacity: +e.target.value }))}/></label>
           <label>Alt boşluk <output>{preset.marginBottom} px</output><input type="range" min="100" max="800" value={preset.marginBottom} onChange={e => setPreset(p => ({ ...p, marginBottom: +e.target.value }))}/></label>
@@ -201,7 +220,7 @@ export default function App() {
     </div>
     <Splitter label="Zaman alanı yüksekliği" value={timelineHeight} min={120} max={400} horizontal reverse onChange={setTimelineHeight}/>
     <section className="panel captions"><h2><span>Altyazı zamanları</span><small>{cues.length} blok · Çok kanallı timeline yakında</small></h2>        {alignment && <AlignmentNotice result={alignment} changed={script !== alignment.sourceText}/>}
-        <div className="cue-list">{!cues.length && <p className="hint">Oluşturduğun altyazılar burada görünür. Zamana tıklayarak videoda o bölüme gidebilirsin.</p>}{cues.map((cue,i) => <article key={cue.id} className={`${active?.id === cue.id ? 'cue active' : 'cue'}${selectedId === cue.id ? ' selected' : ''}`}><button className="timestamp" onClick={() => seek(cue)}>{String(i+1).padStart(2,'0')}　{time(cue.start)} → {time(cue.end)}</button><CueWarning result={alignment} cue={cue}/><textarea onFocus={() => setSelectedId(cue.id)} aria-label={`Altyazı ${i+1}`} disabled={busy} value={cue.text} onChange={e => setCues(all => all.map(c => c.id === cue.id ? { ...c, text: e.target.value } : c))}/></article>)}</div>
+        <div className="cue-list">{!cues.length && <p className="hint">Oluşturduğun altyazılar burada görünür. Zamana tıklayarak videoda o bölüme gidebilirsin.</p>}{cues.map((cue,i) => <article key={cue.id} className={`${active?.id === cue.id ? 'cue active' : 'cue'}${selectedId === cue.id ? ' selected' : ''}`}><button className="timestamp" onClick={() => seek(cue)}>{String(i+1).padStart(2,'0')}　{time(cue.start)} → {time(cue.end)}</button><CueWarning result={alignment} cue={cue}/><textarea onFocus={() => setSelectedId(cue.id)} aria-label={`Altyazı ${i+1}`} disabled={busy} value={cue.text} onChange={e => commit(editText(doc,cue.id,e.target.value),'text:'+cue.id)}/></article>)}</div>
 </section>
     <TaskCenter/>
   </main>;

@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod output;
+mod project;
 use serde_json::{json, Value};
 use std::{io::{BufRead, BufReader, Write}, path::PathBuf, process::{Command, Stdio}, sync::{atomic::{AtomicBool, Ordering}, Arc}};
 use tauri::{Emitter, Manager};
@@ -71,7 +72,7 @@ async fn engine(app: tauri::AppHandle, jobs: tauri::State<'_, Jobs>, request: Va
 
 fn main() {
     tauri::Builder::default().manage(Jobs::default()).plugin(tauri_plugin_dialog::init()).plugin(tauri_plugin_opener::init())
-        .invoke_handler(tauri::generate_handler![engine, output::open_task_output])
+        .invoke_handler(tauri::generate_handler![engine, output::open_task_output, project::read_local, project::write_local])
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 if window.state::<Jobs>().0.load(Ordering::SeqCst) { api.prevent_close(); let _ = window.emit("close-blocked", "İşlem bitene kadar pencereyi açık tutun."); }

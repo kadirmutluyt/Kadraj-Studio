@@ -42,7 +42,7 @@ class SubtitleTests(unittest.TestCase):
     def test_empty_and_invalid_groups(self):
         self.assertEqual(group_words([],2),[])
         self.assertEqual(repair_words([dict(start=0,end=0,text='')],0),[])
-        with self.assertRaises(ValueError): group_words([],4)
+        with self.assertRaises(ValueError): group_words([],6)
         with self.assertRaises(ValueError): settings({'color':'red'})
 
     def test_asr_offline_contract(self):
