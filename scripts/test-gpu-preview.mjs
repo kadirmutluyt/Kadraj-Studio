@@ -2,7 +2,7 @@
 import {spawn,spawnSync} from 'node:child_process';
 import {mkdir,readFile,writeFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
-const suite=process.argv[2]??'gpu-preview';if(!['gpu-preview','subtitle-render'].includes(suite))throw Error('Unknown test suite');
+const suite=process.argv[2]??'gpu-preview';if(!['gpu-preview','subtitle-render','timeline-ui'].includes(suite))throw Error('Unknown test suite');
 const root=resolve('.'),profile=resolve('.cache/gpu-test-edge-'+Date.now());await mkdir(profile,{recursive:true});
 const edge=process.env.KADRAJ_EDGE ?? 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe';
 const process_=spawn(edge,['--headless=new','--disable-extensions','--disable-background-networking','--no-first-run','--no-default-browser-check','--remote-debugging-port=0',`--user-data-dir=${profile}`,'--autoplay-policy=no-user-gesture-required','about:blank'],{windowsHide:true,stdio:'ignore'});
@@ -24,6 +24,7 @@ try {
     const rendered=spawnSync(resolve('.venv/Scripts/python.exe'),['scripts/render-subtitle-layouts.py'],{input:JSON.stringify(payload.result.value),encoding:'utf8',windowsHide:true});
     if(rendered.status!==0)throw Error(rendered.stderr||rendered.stdout);
   }
+  if(suite==='timeline-ui')await (await import('./test-timeline-cdp.mjs')).testTimeline(send);
   monitor=spawn(resolve('.venv/Scripts/python.exe'),['scripts/windows_metrics.py',String(process_.pid),metricsPath],{windowsHide:true,stdio:'inherit'});
   const before=await send('Runtime.getHeapUsage');
   const response=await send('Runtime.evaluate',{expression:'window.runTests()',awaitPromise:true,returnByValue:true});

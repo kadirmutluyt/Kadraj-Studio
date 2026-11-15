@@ -1,0 +1,14 @@
+import {useEffect,useRef} from 'react';
+import type {Media,Preset} from '../types';
+interface Props{media:Media;fit:Preset['fit'];busy:boolean;onFit:(fit:Preset['fit'])=>void;onClose:()=>void;onExport:()=>void}
+export function ExportDialog({media,fit,busy,onFit,onClose,onExport}:Props){
+ const ref=useRef<HTMLDialogElement>(null);
+ useEffect(()=>{const dialog=ref.current!;dialog.showModal();return()=>dialog.close();},[]);
+ return <dialog ref={ref} className="export-dialog" aria-labelledby="export-heading" onCancel={e=>{e.preventDefault();if(!busy)onClose();}}>
+ <h2 id="export-heading">Video dışa aktar</h2><p className="hint">MP4 · H.264 video · AAC ses</p>
+ <dl><dt>Çözünürlük</dt><dd>1080 × 1920 · Dikey</dd><dt>FPS</dt><dd>Kaynağa göre{media.fps>0?` · ${media.fps.toFixed(2)} FPS`:''}</dd><dt>Kalite</dt><dd>Yüksek · CRF 20</dd></dl><p className="hint">Bu sürümde çözünürlük, FPS ve kalite motor tarafından belirlenir. Önizleme kalitesi çıktıyı değiştirmez.</p>
+ <label>Görüntü yerleşimi<select value={fit} disabled={busy} onChange={e=>onFit(e.target.value as Preset['fit'])}><option value="pad">Tam görüntü · siyah dolgu</option><option value="crop">Doldur · merkezden kırp</option></select></label>
+ <p className="hint">{fit==='pad'?'Görüntünün tamamı korunur; kalan alan siyah doldurulur.':'Görüntü oranı korunur; sığmayan kenarlar merkezden kırpılır.'}</p>
+ <div className="row"><button disabled={busy} onClick={onClose}>Vazgeç</button><button className="primary" disabled={busy} onClick={onExport}>Konum seç ve dışa aktar</button></div>
+ </dialog>;
+}
