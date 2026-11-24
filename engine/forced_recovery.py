@@ -51,6 +51,8 @@ def project_pieces(source,raw):
 def recover(result,recognized,duration,realign,has_speech,count=3,include_estimates=True,speech_spans=None):
     """Callbacks keep model/audio out of pure QA tests. Existing times are immutable."""
     result=copy.deepcopy(result);words=result['alignedWords'];windows=recovery_windows(result,recognized,duration)
+    from engine.context_alignment import proposals
+    context_candidates,context_diagnostics=proposals(result,recognized)
     recovered=[];estimated=[];attempts=0;failures=[];attempted=set()
     for window in windows[:MAX_WINDOWS]:
         attempted.update(window['missing'])
@@ -94,11 +96,25 @@ def recover(result,recognized,duration,realign,has_speech,count=3,include_estima
             if not certain:words[index]['estimated']=True;estimated.append(index)
             recovered.append(index);cursor=end
     if include_estimates and speech_spans is not None:
+        for index,candidate in context_candidates.items():
+            if words[index]['start'] is not None:continue
+            a,b=candidate['start'],candidate['end']
+            prior=next((w['end'] for w in reversed(words[:index]) if w['end'] is not None),0)
+            following=next((w['start'] for w in words[index+1:] if w['start'] is not None),duration)
+            if a<prior or b>following:continue
+            try:
+                if not has_speech(a,b):continue
+            except Exception:continue
+            words[index].update(**candidate,estimated=True,probability=None,issues=['estimated_timing'])
+            recovered.append(index);estimated.append(index)
+        result['contextDiagnostics']=context_diagnostics
+    if include_estimates and speech_spans is not None:
         from engine.speech_estimates import estimate_gaps
         added,diagnostics=estimate_gaps(words,recognized,duration,speech_spans)
         recovered.extend(added);estimated.extend(added)
         result['estimationDiagnostics']=diagnostics
-    result['stageCounts']=dict(asr=len(recognized),regional=result['summary']['timed'],forced=len(recovered)-len(estimated),estimated=len(estimated),unassigned=sum(w['start'] is None for w in words))
+    result['rawTranscript']=recognized
+    result['stageCounts']=dict(contextProposals=len(context_candidates),asr=len(recognized),regional=result['summary']['timed'],forced=len(recovered)-len(estimated),estimated=len(estimated),unassigned=sum(w['start'] is None for w in words))
     result['issues']=[i for i in result['issues'] if i['wordIndex'] not in recovered]
     for index in recovered:result['issues'].append(dict(code='estimated_timing' if index in estimated else 'forced_recovered',message='Tahmini zamanlama; dinleyerek kontrol edin.' if index in estimated else 'Orijinal metinle iki yerel akustik hizalamada kurtarıldı; dinleyerek kontrol edin.',wordIndex=index,severity='warning'))
     for index in sorted(attempted-set(recovered)):
