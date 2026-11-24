@@ -10,7 +10,7 @@ const id=()=>crypto.randomUUID();
 export function fromRecognition(cues:Cue[],words:Word[],grouping:Grouping=3):SubtitleDocument {
   return {version:1,grouping,cues:cues.map(c=>{
     const inside=words.filter(w=>w.start>=c.start-.001&&w.end<=c.end+.001);
-    const tokens=parts(c.text);return {...c,id:id(),words:tokens.map((text,i)=>({id:id(),text,start:inside.length===tokens.length?inside[i].start:null,end:inside.length===tokens.length?inside[i].end:null,estimated:false}))};
+    const tokens=parts(c.text);return {...c,id:id(),words:tokens.map((text,i)=>({id:id(),text,start:inside.length===tokens.length?inside[i].start:null,end:inside.length===tokens.length?inside[i].end:null,estimated:inside.length===tokens.length&&inside[i].estimated===true}))};
   })};
 }
 export function editText(doc:SubtitleDocument,cueId:string,text:string):SubtitleDocument {
@@ -32,8 +32,8 @@ export function regroupDocument(doc:SubtitleDocument,count:Grouping):SubtitleDoc
   const groups:EditCue[]=[];let block:Token[]=[],style:EditCue['style'];
   const flush=()=>{if(block.length){groups.push({id:id(),text:block.map(w=>w.text).join(' '),start:block[0].start!,end:block.at(-1)!.end!,words:block,style});block=[];}};
   for(const cue of doc.cues){if(JSON.stringify(style)!==JSON.stringify(cue.style)){flush();style=cue.style;}
-    for(const word of cue.words){if(block.length&&word.start!-block.at(-1)!.end!>.45)flush();block.push(word);
-      if(block.length>=(count==='auto'?5:count)||/[.!?…:;]["'”)]*$/.test(word.text)||(count==='auto'&&(block.map(w=>w.text).join(' ').length>=28||word.end!-block[0].start!>=1.8)))flush();}}
+    for(const word of cue.words){if(word.estimated)flush();if(block.length&&word.start!-block.at(-1)!.end!>.45)flush();block.push(word);
+      if(word.estimated||block.length>=(count==='auto'?5:count)||/[.!?…:;]["'”)]*$/.test(word.text)||(count==='auto'&&(block.map(w=>w.text).join(' ').length>=28||word.end!-block[0].start!>=1.8)))flush();}}
   flush();return {...doc,cues:groups,grouping:count};
 }
 export function splitCue(doc:SubtitleDocument,cueId:string,index:number):SubtitleDocument {
@@ -62,3 +62,5 @@ export function changeHistory(h:History,next:SubtitleDocument,key?:string,now=Da
 }
 export function undoHistory(h:History):History {return h.past.length?{past:h.past.slice(0,-1),present:h.past.at(-1)!,future:[h.present,...h.future]}:h;}
 export function redoHistory(h:History):History {return h.future.length?{past:[...h.past,h.present],present:h.future[0],future:h.future.slice(1)}:h;}
+
+export function deleteCue(doc:SubtitleDocument,cueId:string):SubtitleDocument {return {...doc,cues:doc.cues.filter(c=>c.id!==cueId)};}

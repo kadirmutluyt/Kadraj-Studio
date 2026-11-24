@@ -113,9 +113,11 @@ export class TaskManager {
       const value = await this.execute<T>({ ...request, taskId:id },this.progress);
       const data: Record<string, unknown> = record(value) ? value : {};
       const output = outputOf(value);
+      const summary=record(data.summary)?data.summary:{};
+      const alignmentSummary=request.action==='align'&&[summary.reliable,summary.estimated,summary.untimed].every(n=>typeof n==='number'&&Number.isFinite(n))?`${summary.reliable} kelime güvenilir, ${summary.estimated} kelime tahmini, ${summary.untimed} kelime zamanlanamadı`:undefined;
       if (data.status === 'failed' || (['transcribe','align'].includes(request.action)&&output.cueCount===0)) {
         const reasons = Array.isArray(data.issues) ? [...new Set(data.issues.filter(record).filter(i=>i.severity==='error').map(i=>text(i.message)))].join('\n') : '';
-        const error = { code:'alignment_failed',summary:request.action==='align'?'Metin eşleştirilemedi; mevcut altyazılar değiştirilmedi.':'Geçerli kelime zamanları bulunamadı; mevcut altyazılar korundu.',detail:reasons };
+        const error = { code:'alignment_failed',summary:alignmentSummary??(request.action==='align'?'Metin eşleştirilemedi; mevcut altyazılar değiştirilmedi.':'Geçerli kelime zamanları bulunamadı; mevcut altyazılar korundu.'),detail:reasons };
         this.update(id,{status:'failed',endedAt:this.now(),progress:null,stage:'failed',message:error.summary,error},true);
         this.notify('error',error.summary,`${id}:terminal`,id);
         return value;
@@ -123,10 +125,10 @@ export class TaskManager {
       if (request.action === 'export' && (data.verified !== true || !output.path || !output.sizeBytes)) throw {code:'unverified_output',summary:'Çıktı dosyası doğrulanamadı.',detail:'Motor doğrulanmış dosya konumu ve boyutu döndürmedi.'};
       if (request.action === 'download' && data.verified !== true) throw {code:'unverified_model',summary:'Model doğrulanamadı.',detail:'Model yükleme doğrulaması tamamlanmadı.'};
       const warning = data.status === 'needs_review' || (['transcribe','align'].includes(request.action) && output.cueCount === 0);
-      const message = request.action === 'download' ? `${task.name} ${data.alreadyPresent ? 'zaten yüklü; doğrulandı.' : 'başarıyla indirildi ve doğrulandı.'}`
+      const message = alignmentSummary ?? (request.action === 'download' ? `${task.name} ${data.alreadyPresent ? 'zaten yüklü; doğrulandı.' : 'başarıyla indirildi ve doğrulandı.'}`
         : request.action === 'export' ? `${request.kind === 'mp4' ? 'Video' : String(request.kind).toUpperCase()} başarıyla dışa aktarıldı.`
         : output.cueCount !== undefined ? `${output.cueCount} altyazı bloğu oluşturuldu.${warning ? ' Altyazıların yanındaki uyarıları inceleyebilirsiniz.' : ''}`
-        : `${task.name} tamamlandı.`;
+        : `${task.name} tamamlandı.`);
       this.update(id,{status:'completed',endedAt:this.now(),progress:1,stage:'completed',message,output},true);
       this.notify(warning?'warning':'success',message,`${id}:terminal`,id);
       return value;

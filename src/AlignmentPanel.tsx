@@ -20,7 +20,7 @@ export function AlignmentNotice({ result, changed }: { result: AlignmentResult; 
   return <details className="alignment-notice"><summary>⚠ {changed ? 'Kaynak metin değişti' : result.status === 'failed' ? 'Eşleştirme uygulanmadı' : 'Şüpheli eşleşmeler var'}</summary>
     <p>{changed ? 'Yeni metni yeniden eşleştirin.' : result.status === 'failed' ? 'Önceki altyazılar korundu. Metni/modeli değiştirip yeniden deneyin.' : 'İsterseniz işaretli altyazıları düzenleyebilir veya doğrudan çıktı alabilirsiniz.'}</p>
     {result.issues.filter(i=>i.wordIndex===null).map((issue,i)=><p key={i}>{issue.message}</p>)}
-    {result.alignedWords.some(w=>w.start===null)&&<p>Zamanlanamayan kelimeler metinde korundu, çıktıya eklenmedi:</p>}
+    {result.alignedWords.some(w=>w.start===null)&&<p>Zamanlanmamış — bu kelimeler metinde korundu, çıktıya eklenmedi:</p>}
     {result.alignedWords.filter(w=>w.start===null).slice(0,100).map(w=><p key={w.index}>#{w.index+1} · <strong>{w.text}</strong> — {result.issues.filter(i=>i.wordIndex===w.index).map(i=>i.message).join(' ')}</p>)}
   </details>;
 }

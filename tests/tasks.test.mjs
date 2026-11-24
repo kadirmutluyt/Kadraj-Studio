@@ -101,3 +101,11 @@ test('corrupt storage and quota failures are visible without blocking jobs', asy
   assert.ok(manager.getSnapshot().notices.some(n=>n.id==='history-read'));
   assert.equal(manager.getSnapshot().notices.filter(n=>n.id==='history-write').length,1);
 });
+
+test('alignment publishes exactly one count summary including unassigned results',async()=>{
+ for(const failed of [false,true]){
+  const manager=fixture(async()=>({status:failed?'failed':'needs_review',cues:failed?[]:[{}],summary:{reliable:failed?0:20,estimated:failed?0:3,untimed:2}}));
+  await manager.run({action:'align'});const notices=manager.getSnapshot().notices;
+  assert.equal(notices.length,1);assert.equal(notices[0].message,`${failed?0:20} kelime güvenilir, ${failed?0:3} kelime tahmini, 2 kelime zamanlanamadı`);
+ }
+});

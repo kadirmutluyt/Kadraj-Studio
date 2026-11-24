@@ -35,7 +35,7 @@ class RecoveryTests(unittest.TestCase):
     if mode=='unstable' and calls==2:target['end']+=.2
     if mode=='consume_anchor':target['start']=.1
     return out
-   result=recover(baseline,heard,4,align,lambda *a:mode!='silence')
+   result=recover(baseline,heard,4,align,lambda *a:mode!='silence',include_estimates=False)
    self.assertIsNone(result['alignedWords'][2]['start'],mode);self.assertTrue(result['cues'])
    self.assertIn('forced_uncertain',result['alignedWords'][2]['issues'])
  def test_interview_gap_is_not_forced(self):
@@ -59,3 +59,26 @@ class RecoveryTests(unittest.TestCase):
   baseline=assess(TEXT,[],[],4)
   result=recover(baseline,[],4,lambda *a:self.fail('unrelated audio'),lambda *a:True)
   self.assertEqual(result['status'],'failed');self.assertEqual(result['recovery']['passes'],0)
+
+ def test_estimates_are_anchored_voiced_and_original_words_survive(self):
+  for mode in ('valid','silence','interview','no_candidate','unstable'):
+   raw,heard,baseline=fixture();raw[2]['probability']=.1;calls=0
+   if mode=='interview':heard.append(dict(text='rakibimiz',start=.82,end=1.05))
+   def align(a,b,text):
+    nonlocal calls
+    calls+=1
+    if mode=='no_candidate':return []
+    out=runner(raw)(a,b,text)
+    if mode=='unstable' and calls==2:next(w for w in out if w['word']=='bugün')['end']+=.4
+    return out
+   result=recover(baseline,heard,4,align,lambda *a:mode!='silence')
+   self.assertEqual([w['text'] for w in result['alignedWords']],TEXT.split())
+   word=result['alignedWords'][2]
+   self.assertEqual(word['timingStatus'],'estimated' if mode=='valid' else 'unassigned')
+   self.assertEqual(sum(result['summary'][k] for k in ('reliable','estimated','untimed')),len(TEXT.split()))
+   if mode=='valid':
+    self.assertEqual((word['start'],word['end']),(.8,1.1))
+    self.assertTrue(next(w for w in result['words'] if w['text']=='bugün')['estimated'])
+    self.assertTrue(any(c['text']=='bugün' for c in result['cues']))
+   for old,new in zip(baseline['alignedWords'],result['alignedWords']):
+    if old['start'] is not None:self.assertEqual((old['start'],old['end']),(new['start'],new['end']))

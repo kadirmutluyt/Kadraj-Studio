@@ -37,3 +37,19 @@ class ExportPerformanceTests(unittest.TestCase):
    self.assertTrue(export(source,work/'out.mp4',[],{},'mp4',Emit())['verified'])
    measured=[e for e in events if e.get('speed') is not None]
    self.assertTrue(measured);self.assertGreater(measured[-1]['speed'],0);self.assertEqual(measured[-1]['frame'],5)
+
+ def test_estimated_word_renders_identically_without_editor_indicator(self):
+  root=Path('test-output');root.mkdir(exist_ok=True)
+  with tempfile.TemporaryDirectory(dir=root) as d:
+   work=Path(d).resolve();source=work/'source.mp4'
+   subprocess.run(['ffmpeg','-v','error','-y','-f','lavfi','-i','color=s=108x192:r=5:d=0.4','-c:v','libx264',str(source)],check=True)
+   cue=dict(start=0,end=.4,text='Gündoğan’ın',words=[dict(text='Gündoğan’ın',start=0,end=.4,estimated=True)])
+   marked=advanced_ass([cue],dict(animation='none'))
+   self.assertNotIn('Tahmini',marked);self.assertIn('Gündoğan’ın',marked)
+   frames=[]
+   for estimated in (True,False):
+    cue['words'][0]['estimated']=estimated
+    target=work/f'{estimated}.mp4'
+    self.assertTrue(export(source,target,[cue],{},'mp4',lambda *a,**kw:None)['verified'])
+    frames.append(subprocess.check_output(['ffmpeg','-v','error','-i',str(target),'-frames:v','1','-f','rawvideo','-pix_fmt','rgb24','-']))
+   self.assertEqual(frames[0],frames[1])

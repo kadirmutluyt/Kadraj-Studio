@@ -48,10 +48,10 @@ def project_pieces(source,raw):
         out.append(dict(text=text,start=number(selected[0].get('start'),-1),end=number(selected[-1].get('end'),-1),probability=min(number(w.get('probability'),-1) for w in selected)))
     return out
 
-def recover(result,recognized,duration,realign,has_speech,count=3):
+def recover(result,recognized,duration,realign,has_speech,count=3,include_estimates=True):
     """Callbacks keep model/audio out of pure QA tests. Existing times are immutable."""
     result=copy.deepcopy(result);words=result['alignedWords'];windows=recovery_windows(result,recognized,duration)
-    recovered=[];attempts=0;failures=[];attempted=set()
+    recovered=[];estimated=[];attempts=0;failures=[];attempted=set()
     for window in windows[:MAX_WINDOWS]:
         attempted.update(window['missing'])
         lo,hi=window['lo'],window['hi'];text=' '.join(w['text'] for w in words[lo:hi])
@@ -72,18 +72,29 @@ def recover(result,recognized,duration,realign,has_speech,count=3):
         cursor=window['gapStart']
         for index in window['missing']:
             a,b=first[index-lo],second[index-lo]
-            if not (a['probability']>=.35 and b['probability']>=.35):continue
-            if max(abs(a['start']-b['start']),abs(a['end']-b['end']))>.12:continue
+            confidence=min(a['probability'],b['probability'])
+            drift=max(abs(a['start']-b['start']),abs(a['end']-b['end']))
+            certain=confidence>=.35 and drift<=.12
+            if not certain:
+                if not include_estimates or confidence<.08 or drift>.2:continue
+                # Estimates require reliable anchors on BOTH sides; never extrapolate.
+                first_missing,last_missing=window['missing'][0],window['missing'][-1]
+                if first_missing==0 or last_missing==len(words)-1:continue
+                from engine.partial_alignment import key
+                expected={key(words[k]['text']) for k in window['missing']}
+                conflicting=[w for w in recognized if w['start']<window['gapEnd'] and w['end']>window['gapStart'] and key(w['text']) not in expected]
+                if conflicting:continue
             start,end=round(a['start'],3),round(a['end'],3)
             if not (cursor<=start<end<=window['gapEnd']) or not .04<=end-start<=1.8:continue
             try:
                 if not has_speech(start,end):continue
             except Exception as error:
                 failures.append(str(error)[:300]);continue
-            words[index].update(start=start,end=end,probability=round(min(a['probability'],b['probability']),4),issues=['forced_recovered'])
+            words[index].update(start=start,end=end,probability=round(min(a['probability'],b['probability']),4),issues=['forced_recovered' if certain else 'estimated_timing'])
+            if not certain:words[index]['estimated']=True;estimated.append(index)
             recovered.append(index);cursor=end
     result['issues']=[i for i in result['issues'] if i['wordIndex'] not in recovered]
-    for index in recovered:result['issues'].append(dict(code='forced_recovered',message='Orijinal metinle iki yerel akustik hizalamada kurtarıldı; dinleyerek kontrol edin.',wordIndex=index,severity='warning'))
+    for index in recovered:result['issues'].append(dict(code='estimated_timing' if index in estimated else 'forced_recovered',message='Tahmini zamanlama; dinleyerek kontrol edin.' if index in estimated else 'Orijinal metinle iki yerel akustik hizalamada kurtarıldı; dinleyerek kontrol edin.',wordIndex=index,severity='warning'))
     for index in sorted(attempted-set(recovered)):
         words[index]['issues'].append('forced_uncertain')
         result['issues'].append(dict(code='forced_uncertain',message='Bölgesel akustik hizalama güvenilir zaman üretmedi; kelime incelemede bırakıldı.',wordIndex=index,severity='warning'))
@@ -91,13 +102,17 @@ def recover(result,recognized,duration,realign,has_speech,count=3):
     if len(windows)>MAX_WINDOWS:result['issues'].append(dict(code='recovery_limit',message='Hedefli hizalama sınırına ulaşıldı; kalan kelimeler incelemede.',wordIndex=None,severity='warning'))
     usable=[];cues=[];batch=[];previous=-2
     for w in words:
+        w['timingStatus']='unassigned' if w['start'] is None else 'estimated' if w.get('estimated') else 'reliable'
         if w['start'] is None:continue
-        if w['index']!=previous+1 and batch:
+        if (w['index']!=previous+1 or w.get('estimated')) and batch:
             cues.extend(group_words(batch,count));batch=[]
-        item=dict(text=w['text'],start=w['start'],end=w['end']);batch.append(item);usable.append(item);previous=w['index']
+        item=dict(text=w['text'],start=w['start'],end=w['end'])
+        if w.get('estimated'):item['estimated']=True
+        batch.append(item);usable.append(item);previous=w['index']
+        if w.get('estimated'):cues.extend(group_words(batch,count));batch=[]
     if batch:cues.extend(group_words(batch,count))
     for i,c in enumerate(cues):c['id']=str(i)
-    result.update(words=usable,cues=cues,coverage=round(len(usable)/max(1,len(words)),4),recovery=dict(windows=len(windows),passes=attempts,recovered=len(recovered)),summary={**result['summary'],'timed':len(usable)})
+    result.update(words=usable,cues=cues,coverage=round(len(usable)/max(1,len(words)),4),recovery=dict(windows=len(windows),passes=attempts,recovered=len(recovered)),summary={**result['summary'],'timed':len(usable),'reliable':len(usable)-len(estimated),'estimated':len(estimated),'untimed':len(words)-len(usable)})
     result['status']='failed' if not usable else 'needs_review' if result['issues'] else 'ok'
     return result
 

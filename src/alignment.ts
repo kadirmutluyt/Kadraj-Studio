@@ -11,7 +11,7 @@ export interface AlignmentResult {
   status: 'ok' | 'needs_review' | 'failed'; sourceText: string;
   alignedWords: AlignmentWord[]; words: Word[]; cues: Cue[];
   issues: AlignmentIssue[]; coverage: number; extraSpeech: Word[];
-  summary: { total: number; timed: number; confirmed: number };
+  summary: { reliable?: number; estimated?: number; untimed?: number; total: number; timed: number; confirmed: number };
 }
 
 export function canExportAlignment(result: AlignmentResult | undefined, text: string): boolean {
