@@ -8,3 +8,12 @@ test('gesture can commit once and roundtrip through undo redo and JSON autosave'
 test('zoom preserves mouse time except at content boundaries; seek clamps',()=>{const z=zoomAt(40,80,300,200,900,60);assert.equal((300+200)/40,(z.scroll+200)/z.scale);assert.equal(zoomAt(40,.001,300,200,900,60).scale,15);assert.equal(timeAt(500,100,300,40,60),17.5);assert.equal(timeAt(-100,0,0,40,60),0);assert.equal(timeAt(9000,0,0,40,60),60);});
 
 test('selection without drag never snaps fractional original timing',()=>{const d=make();d.cues[0].start=2.345;assert.equal(editTimeline(d,d.cues[0].id,'move',0,20),d);});
+
+test('magnetic snapping uses nearby boundaries and playhead without mutating document',async()=>{
+ const {snapDelta}=await import('../src/editor/timeline.ts');
+ const doc={cues:[{id:'a',start:2,end:4},{id:'b',start:8,end:10}]};
+ assert.ok(Math.abs(snapDelta(doc,'a','move',3.96,0,20,.1)-4)<1e-9);
+ assert.ok(Math.abs(snapDelta(doc,'a','end',.96,5,20,.1)-1)<1e-9);
+ assert.equal(snapDelta(doc,'a','move',1,0,20,.1),1);
+ assert.equal(doc.cues[0].start,2);
+});

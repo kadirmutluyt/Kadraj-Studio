@@ -40,7 +40,7 @@ export default function App() {
   const liveStatus=useCallback((status:LiveStatus,error?:unknown)=>{setGpuStatus(status);if(error)tasks.notify('warning',String(error),'gpu-preview-unavailable');},[]);
   const [leftWidth, setLeftWidth] = useState(270);
   const [rightWidth, setRightWidth] = useState(280);
-  const [timelineHeight, setTimelineHeight] = useState(220);
+  const [timelineHeight, setTimelineHeight] = useState(260);
   const [selectedId, setSelectedId] = useState<string>();
   const [playing, setPlaying] = useState(false);
   const [projectSource,setProjectSource]=useState<string>();
@@ -181,7 +181,7 @@ export default function App() {
     if(result)changeEffects(result.effects);
   }
   function seekTime(value:number){const t=Math.max(0,Math.min(media?.duration??0,value));if(video.current)video.current.currentTime=t;setPosition(t);}
-  function selectCue(id:string){const cue=cues.find(c=>c.id===id);if(!cue)return;setSelectedId(id);setTab('captions');inspectorScroll.current?.scrollTo({top:0});seekTime(cue.start);}
+  function selectCue(id:string|undefined){if(id===undefined){setSelectedId(undefined);return;}const cue=cues.find(c=>c.id===id);if(!cue)return;setSelectedId(id);setTab('captions');inspectorScroll.current?.scrollTo({top:0});seekTime(cue.start);}
   function timelineGesture(active:boolean){setTimelineActive(active);if(active)video.current?.pause();}
   const exportDisabled = busy || !media || !cues.length || !canExportAlignment(alignment, script);
 
@@ -252,11 +252,11 @@ export default function App() {
         <div className="export"><h3>Altyazı dosyaları</h3><div className="row"><button disabled={exportDisabled} onClick={() => void safely(() => exportFile('srt'))}>SRT kaydet</button><button disabled={exportDisabled} onClick={() => void safely(() => exportFile('ass'))}>ASS kaydet</button></div></div>
 </div></section>
     </div>
-    <Splitter label="Zaman alanı yüksekliği" value={timelineHeight} min={120} max={400} horizontal reverse onChange={setTimelineHeight}/>
+    <Splitter label="Zaman alanı yüksekliği" value={timelineHeight} min={180} max={440} horizontal reverse onChange={setTimelineHeight}/>
     <section className="panel captions">
       {alignment && <AlignmentNotice result={alignment} changed={script !== alignment.sourceText}/>}
       {!!doc.importWarnings?.length&&<details className="alignment-notice"><summary>⚠ {doc.importWarnings.length} kelime zamanlaması kontrol gerektiriyor</summary>{doc.importWarnings.slice(0,100).map((w,i)=><p key={i}>{w}</p>)}</details>}
-      <SubtitleTimeline document={timelineDraft??doc} duration={media?.duration??0} position={position} selected={selectedId} disabled={engineBusy} onSelect={selectCue} onSeek={seekTime} onGesture={timelineGesture} onPreview={setTimelineDraft} onCommit={next=>commit(next)}/>
+      <SubtitleTimeline document={timelineDraft??doc} duration={media?.duration??0} position={position} playing={playing} selected={selectedId} disabled={engineBusy} onSelect={selectCue} onSeek={seekTime} onGesture={timelineGesture} onPreview={setTimelineDraft} onCommit={next=>commit(next)}/>
     </section>
     {exportOpen&&media&&<ExportDialog media={media} fit={preset.fit} busy={busy} onFit={fit=>setPreset(p=>({...p,fit}))} onClose={()=>setExportOpen(false)} onExport={()=>{setExportOpen(false);void safely(()=>exportFile('mp4'));}}/>}
     <TaskCenter/>

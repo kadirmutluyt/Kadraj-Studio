@@ -22,3 +22,13 @@ export function zoomAt(scale:number,next:number,scroll:number,x:number,width:num
 }
 export function tickStep(scale:number){const raw=Math.max(.01,80/scale),power=10**Math.floor(Math.log10(raw));return ([1,2,5,10].find(n=>n*power>=raw)??10)*power;}
 export function timeAt(clientX:number,left:number,scroll:number,scale:number,duration:number){return clamp((clientX-left+scroll)/scale,0,duration);}
+
+// A fixed pixel radius keeps magnetism gentle at every zoom level.
+export function snapDelta(doc:SubtitleDocument,id:string,mode:EditMode,delta:number,playhead:number,duration:number,radius:number){
+ const cue=doc.cues.find(c=>c.id===id);if(!cue)return delta;
+ const targets=[0,duration,playhead,...doc.cues.filter(c=>c.id!==id).flatMap(c=>[c.start,c.end])];
+ const edges=mode==='move'?[cue.start+delta,cue.end+delta]:[mode==='start'?cue.start+delta:cue.end+delta];
+ let shift=0,best=radius;
+ for(const edge of edges)for(const t of targets){const d=t-edge;if(Math.abs(d)<best){best=Math.abs(d);shift=d;}}
+ return delta+shift;
+}

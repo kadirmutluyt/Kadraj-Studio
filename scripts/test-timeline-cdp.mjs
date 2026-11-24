@@ -2,7 +2,7 @@ import {mkdir,writeFile} from 'node:fs/promises';
 import assert from 'node:assert/strict';
 export async function testTimeline(send){
  const read=async expression=>{const r=await send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)throw Error(JSON.stringify(r.exceptionDetails));return r.result.value;};
- const settle=()=>read('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))');
+ const settle=()=>read('new Promise(resolve=>setTimeout(()=>requestAnimationFrame(()=>requestAnimationFrame(resolve)),50))');
  const mouse=(type,x,y,extra={})=>send('Input.dispatchMouseEvent',{type,x,y,...extra});
  const click=async(x,y)=>{await mouse('mousePressed',x,y,{button:'left',clickCount:1});await mouse('mouseReleased',x,y,{button:'left',clickCount:1});await settle();};
  const drag=async(x,y,delta,finish=true)=>{await mouse('mousePressed',x,y,{button:'left',clickCount:1});await mouse('mouseMoved',x+delta,y,{buttons:1,button:'left'});await settle();if(finish){await mouse('mouseReleased',x+delta,y,{button:'left',clickCount:1});await settle();}};
@@ -19,10 +19,46 @@ export async function testTimeline(send){
  await send('Input.dispatchKeyEvent',{type:'keyDown',key:'z',code:'KeyZ',modifiers:2});await settle();
  g=await read('window.geometry()');await drag(g.clip.x+g.clip.width/2,g.clip.y+20,-g.scale,false);assert.ok(await read('window.ui.draft!==null'));
  await send('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape'});await mouse('mouseReleased',g.clip.x+g.clip.width/2-g.scale,g.clip.y+20,{button:'left'});await settle();assert.equal(await read('window.ui.h.present.cues[0].start'),4);assert.equal(await read('window.ui.h.past.length'),2);assert.equal(await read('window.ui.draft'),null);
+ // Desktop navigation and selection regressions, using actual CDP input.
+ assert.equal(await read('window.ui.selected'),undefined,'Escape clears selection');
+ g=await read('window.geometry()');
+ await mouse('mouseWheel',g.left+300,g.top+40,{deltaY:200,deltaX:0});await settle();
+ assert.ok((await read('window.geometry()')).scroll>g.scroll,'ordinary wheel pans');
+ g=await read('window.geometry()');
+ await mouse('mouseWheel',g.left+300,g.top+40,{deltaY:100,deltaX:0,modifiers:8});await settle();
+ assert.ok((await read('window.geometry()')).scroll>g.scroll,'Shift wheel pans');
+ g=await read('window.geometry()');
+ await mouse('mousePressed',g.left+300,g.top+40,{button:'middle',clickCount:1});
+ await mouse('mouseMoved',g.left+200,g.top+40,{button:'middle',buttons:4});
+ await mouse('mouseReleased',g.left+200,g.top+40,{button:'middle'});await settle();
+ assert.ok((await read('window.geometry()')).scroll>g.scroll,'middle drag pans');
+ await read("document.querySelector('.timeline-viewport').scrollLeft=0");await settle();g=await read('window.geometry()');
+ await click(g.clip.x+20,g.clip.y+20);assert.ok(await read('window.ui.selected'));
+ await click(g.left+g.scale*6,g.top+140);assert.equal(await read('window.ui.selected'),undefined,'blank clears selection');
+ await drag(g.left+g.scale*6,g.top+10,g.scale);assert.ok(Math.abs(await read('window.ui.pos')-7)<.05,'scrub seeks');
+ g=await read('window.geometry()');await click(g.clip.x+20,g.clip.y+20);
+ await send('Input.dispatchKeyEvent',{type:'keyDown',key:'Delete',code:'Delete'});await settle();assert.equal(await read('window.ui.h.present.cues.length'),1);
+ await send('Input.dispatchKeyEvent',{type:'keyDown',key:'z',code:'KeyZ',modifiers:2});await settle();assert.equal(await read('window.ui.h.present.cues.length'),2);
+ await send('Input.dispatchKeyEvent',{type:'keyDown',key:'y',code:'KeyY',modifiers:2});await settle();assert.equal(await read('window.ui.h.present.cues.length'),1);
+ await send('Input.dispatchKeyEvent',{type:'keyDown',key:'z',code:'KeyZ',modifiers:2});await settle();
  await read('window.openExport()');await settle();assert.equal(await read("document.querySelector('dialog').open"),true);assert.equal(await read("document.querySelectorAll('dialog select').length"),1,'only supported fit is selectable');
  assert.ok((await read("document.querySelector('dialog').innerText")).includes('1080 × 1920'));assert.ok((await read("document.querySelector('dialog').innerText")).includes('CRF 20'));
  await read("const select=document.querySelector('dialog select');select.value='crop';select.dispatchEvent(new Event('change',{bubbles:true}))");await settle();assert.equal(await read('window.ui.fit'),'crop');
  const button=await read("(()=>{const r=document.querySelector('dialog .primary').getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()");await click(button.x,button.y);assert.equal(await read('window.ui.exports'),1);
+ await read('window.setDuration(20)');await settle();
+ await read("Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='Sığdır').click()");await settle();
+ assert.ok(await read("Math.abs(document.querySelector('.timeline-content').getBoundingClientRect().width-document.querySelector('.timeline-viewport').clientWidth)<2"),'20 second fit');
+ await read('window.stress()');await settle();
+ assert.ok(await read("document.querySelectorAll('.timeline-clip').length<150"),'visible clips bounded for 10000 cues');
+ await read("document.querySelector('.timeline-viewport').scrollLeft=1e9");await settle();
+ assert.ok(await read("document.querySelector('.timeline-viewport').scrollLeft>100000"),'long video end reachable');
+ await read('window.setPlaying(true);window.setPosition(2)');await settle();
+ assert.ok(await read("document.querySelector('.timeline-viewport').scrollLeft<200"),'playhead follow');
+ g=await read('window.geometry()');await mouse('mouseWheel',g.left+300,g.top+40,{deltaY:500,deltaX:0});await settle();
+ const manual=await read("document.querySelector('.timeline-viewport').scrollLeft");
+ await read('window.setPosition(3)');await settle();
+ assert.equal(await read("document.querySelector('.timeline-viewport').scrollLeft"),manual,'manual navigation suspends follow');
+ await read('window.setPlaying(false)');await settle();
  await send('Emulation.setDeviceMetricsOverride',{width:960,height:640,deviceScaleFactor:1,mobile:false});await settle();assert.equal(await read('document.documentElement.scrollHeight<=640'),true);
  await mkdir('test-output/timeline-ui',{recursive:true});
  const shot=await send('Page.captureScreenshot',{format:'png'});await writeFile('test-output/timeline-ui/timeline.png',Buffer.from(shot.data,'base64'));
@@ -33,6 +69,6 @@ export async function testTimeline(send){
  assert.ok(await read("document.querySelector('.workspace').getBoundingClientRect().height>190"));
  assert.equal(await read('document.documentElement.scrollHeight<=640'),true);
  const editor=await send('Page.captureScreenshot',{format:'png'});await writeFile('test-output/timeline-ui/editor.png',Buffer.from(editor.data,'base64'));
- await read("window.runTests=()=>({status:'passed',checks:['seek','pointer anchored zoom','drag','both trim handles','bounds and collisions','undo redo','Escape rollback','supported export settings','export callback','960x640 editor layout']})");
+ await read("window.runTests=()=>({status:'passed',checks:['10000 clips bounded DOM','long video end','playhead follow and manual override','wheel pan','Shift wheel','middle pan','clear selection','scrub','delete undo redo','seek','pointer anchored zoom','drag','both trim handles','bounds and collisions','undo redo','Escape rollback','supported export settings','export callback','960x640 editor layout']})");
 
 }

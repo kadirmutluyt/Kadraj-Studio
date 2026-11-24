@@ -1,0 +1,35 @@
+{
+  "date": "2026-11-24",
+  "decision": "Extend existing React timeline; no new dependencies or project model migration.",
+  "candidates": [
+    {
+      "url": "https://github.com/xzdarcy/react-timeline-editor",
+      "license": "MIT",
+      "react": "peer >=18; repository development types React 18; React 19 integration not tested",
+      "vite": "repository builds with Vite",
+      "tauri": "browser component; WebView2 integration not verified",
+      "lastPush": "2026-01-25",
+      "archived": false,
+      "integration": "Adapt actions/rows/effects to subtitle words and per-cue styles; bridge external history and autosave",
+      "performance": "Uses react-virtualized and interactjs; RAM/CPU not benchmarked; no measured advantage over current viewport filtering"
+    },
+    {
+      "url": "https://github.com/moritzbrantner/timeline-editor",
+      "license": "MIT",
+      "react": "peer ^19 matches application",
+      "vite": "ES module and TypeScript exports; actual integration not tested",
+      "tauri": "browser component; WebView2 integration not verified",
+      "lastPush": "2026-11-24",
+      "archived": false,
+      "integration": "Own document, command, history and serialization layers; two Git-pinned runtime dependencies; larger adaptation surface",
+      "performance": "RAM/CPU not measured; recent activity does not establish stability"
+    },
+    {
+      "url": "https://www.reactvideoeditor.com/docs/core/components/timeline",
+      "role": "Design reference only; Pro source template, no source copied",
+      "reference": "Wheel zoom, magnetic snapping, scrubbing, external history; unnecessary media thumbnail pipeline omitted"
+    }
+  ],
+  "current": "Retain subtitle document, history, per-word timing and estimated flags. Only visible blocks and ruler ticks mount; animation-frame batching during edits, no idle render loop.",
+  "verification": "Windows Edge headless CDP; not native Tauri WebView2. Alternative library performance was not measured."
+}
