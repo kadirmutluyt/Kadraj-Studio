@@ -12,7 +12,7 @@ def recovery_windows(result,recognized,duration):
         start=i
         while i<len(words) and words[i]['start'] is None:i+=1
         stop=i
-        if stop-start>6:continue
+        if stop-start>16:continue
         left=start-1 if start else None;right=stop if stop<len(words) else None
         # At least two reliable neighbouring words are needed. Edges stay local.
         lo=max(0,start-2);hi=min(len(words),stop+2)
@@ -24,7 +24,7 @@ def recovery_windows(result,recognized,duration):
         if b-a>MAX_WINDOW_SECONDS or b<=a:continue
         gap_a=words[left]['end'] if left is not None else a
         gap_b=words[right]['start'] if right is not None else b
-        if not .04<=gap_b-gap_a<=min(4.,.8*(stop-start)+.6):continue
+        if not .04<=gap_b-gap_a<=min(9.,.8*(stop-start)+.6):continue
         heard=[w for w in recognized if number(w.get('start'),-1)>=gap_a+.02 and number(w.get('end'),duration+1)<=gap_b-.02]
         # A long interview between anchors is not a candidate narration window.
         if len(heard)>max(2,2*(stop-start)):continue
@@ -48,7 +48,7 @@ def project_pieces(source,raw):
         out.append(dict(text=text,start=number(selected[0].get('start'),-1),end=number(selected[-1].get('end'),-1),probability=min(number(w.get('probability'),-1) for w in selected)))
     return out
 
-def recover(result,recognized,duration,realign,has_speech,count=3,include_estimates=True):
+def recover(result,recognized,duration,realign,has_speech,count=3,include_estimates=True,speech_spans=None):
     """Callbacks keep model/audio out of pure QA tests. Existing times are immutable."""
     result=copy.deepcopy(result);words=result['alignedWords'];windows=recovery_windows(result,recognized,duration)
     recovered=[];estimated=[];attempts=0;failures=[];attempted=set()
@@ -93,6 +93,12 @@ def recover(result,recognized,duration,realign,has_speech,count=3,include_estima
             words[index].update(start=start,end=end,probability=round(min(a['probability'],b['probability']),4),issues=['forced_recovered' if certain else 'estimated_timing'])
             if not certain:words[index]['estimated']=True;estimated.append(index)
             recovered.append(index);cursor=end
+    if include_estimates and speech_spans is not None:
+        from engine.speech_estimates import estimate_gaps
+        added,diagnostics=estimate_gaps(words,recognized,duration,speech_spans)
+        recovered.extend(added);estimated.extend(added)
+        result['estimationDiagnostics']=diagnostics
+    result['stageCounts']=dict(asr=len(recognized),regional=result['summary']['timed'],forced=len(recovered)-len(estimated),estimated=len(estimated),unassigned=sum(w['start'] is None for w in words))
     result['issues']=[i for i in result['issues'] if i['wordIndex'] not in recovered]
     for index in recovered:result['issues'].append(dict(code='estimated_timing' if index in estimated else 'forced_recovered',message='Tahmini zamanlama; dinleyerek kontrol edin.' if index in estimated else 'Orijinal metinle iki yerel akustik hizalamada kurtarıldı; dinleyerek kontrol edin.',wordIndex=index,severity='warning'))
     for index in sorted(attempted-set(recovered)):
@@ -144,4 +150,9 @@ def acoustic_recovery(engine,audio,result,recognized,duration,count,emit):
         spans=get_speech_timestamps(chunk,VadOptions(min_speech_duration_ms=40,min_silence_duration_ms=80,speech_pad_ms=0))
         overlap=sum(max(0,min(end,a+s['end']/16000)-max(start,a+s['start']/16000)) for s in spans)
         return overlap>=.5*(end-start)
-    return recover(result,recognized,duration,realign,has_speech,count)
+    def speech_spans(start,end):
+        from faster_whisper.vad import get_speech_timestamps,VadOptions
+        chunk=audio[round(start*16000):round(end*16000)]
+        spans=get_speech_timestamps(chunk,VadOptions(min_speech_duration_ms=80,min_silence_duration_ms=100,speech_pad_ms=0))
+        return [(start+s['start']/16000,start+s['end']/16000) for s in spans]
+    return recover(result,recognized,duration,realign,has_speech,count,speech_spans=speech_spans)

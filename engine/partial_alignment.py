@@ -44,7 +44,7 @@ def match_regions(source,heard):
     return accepted
 
 def partial_assess(text,recognized,duration,count=3):
-    source=text.split();heard=[dict(w) for w in recognized if key(str(w.get('text','')))];pairs=match_regions(source,heard)
+    symbols=[dict(index=i,text=t) for i,t in enumerate(text.split()) if not key(t)];source=[t for t in text.split() if key(t)];heard=[dict(w) for w in recognized if key(str(w.get('text','')))];pairs=match_regions(source,heard)
     words=[];issues=[];usable=[];matched=set();cursor=0.;last_index=-2;batches=[];batch=[]
     for i,t in enumerate(source):
         w=dict(index=i,text=t,start=None,end=None,probability=None,issues=[])
@@ -78,4 +78,4 @@ def partial_assess(text,recognized,duration,count=3):
     extra=[w for j,w in enumerate(heard) if j not in matched]
     if extra:issues.append(dict(code='extra_speech',message='Metin dışındaki konuşmalar atlandı.',wordIndex=None,severity='warning'))
     if not usable:issues.append(dict(code='transcript_mismatch',message='Güvenilir bir konuşma bölgesi eşleştirilemedi. Metni ve sesi kontrol edin.',wordIndex=None,severity='error'))
-    return dict(status='failed' if not usable else 'needs_review' if issues else 'ok',sourceText=text,alignedWords=words,words=usable,cues=cues,issues=issues,coverage=round(len(usable)/max(1,len(source)),4),extraSpeech=extra,summary=dict(total=len(source),timed=len(usable),confirmed=len(usable)))
+    return dict(status='failed' if not usable else 'needs_review' if issues else 'ok',sourceText=text,nonSpeechSymbols=symbols,alignedWords=words,words=usable,cues=cues,issues=issues,coverage=round(len(usable)/max(1,len(source)),4),extraSpeech=extra,summary=dict(total=len(source),timed=len(usable),confirmed=len(usable)))
