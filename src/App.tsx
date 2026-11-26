@@ -1,3 +1,4 @@
+import {supportsLegacyPlayback} from './editor/sequence';
 import {SubtitleTimeline} from './editor/SubtitleTimeline';
 import {ExportDialog} from './editor/ExportDialog';
 import {auditDocument} from './subtitles/timing';
@@ -130,13 +131,13 @@ export default function App() {
         if(result.status==='failed'&&!cues.length)setAlignment(result);
         if (result.status !== 'failed') {
           setAlignment(result);
-          commit({...fromRecognition(result.cues,result.words,doc.grouping),defaultStyle:doc.defaultStyle});
+          commit({...fromRecognition(result.cues,result.words,doc.grouping),defaultStyle:doc.defaultStyle,sequence:doc.sequence});
         }
       }
       return;
     }
     const result = await task<{ cues: Cue[]; words: Word[];status?:string;timingIssues?:{index:number;message:string}[] }>({ action: 'transcribe', path: media.path, model, count: doc.grouping });
-    if (result&&result.cues.length) { commit({...fromRecognition(result.cues,result.words,doc.grouping),defaultStyle:doc.defaultStyle,importWarnings:result.timingIssues?.map(i=>`Kelime ${i.index+1}: ${i.message}`)}); setAlignment(undefined); }
+    if (result&&result.cues.length) { commit({...fromRecognition(result.cues,result.words,doc.grouping),defaultStyle:doc.defaultStyle,sequence:doc.sequence,importWarnings:result.timingIssues?.map(i=>`Kelime ${i.index+1}: ${i.message}`)}); setAlignment(undefined); }
   }
   async function loadScript() {
     const path = await open({ multiple: false, filters: [{ name: 'Seslendirme metni', extensions: ['txt'] }] });
@@ -189,6 +190,7 @@ export default function App() {
   async function restoreProject(project:Project) {
     setMedia(undefined);setProjectSource(project.media?.path);
     setHistory({past:[],present:project.document,future:[]});setPreset(project.settings as unknown as Preset);setEffects(project.effects as Effect[]);setScript(project.script);setAlignment(project.alignment as AlignmentResult|undefined);setSelectedId(undefined);
+    if(project.document.sequence&&!supportsLegacyPlayback(project.document.sequence,project.media?.path)){tasks.notify('warning','Çok kanallı kurgu verisi korundu. Bu sürümde çoklu medya önizlemesi ve MP4 render henüz desteklenmiyor.');return;}
     if(project.media){const result=await task<Media>({action:'import',path:project.media.path});if(result)setMedia(result);else tasks.notify('error','Proje düzenlemeleri yüklendi ancak kaynak video açılamadı. Kaynak yolu ve dosyayı kontrol edin.');}
   }
   const projectStore=useProject(projectSnapshot,restoreProject);

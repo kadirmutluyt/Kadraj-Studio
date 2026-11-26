@@ -1,0 +1,80 @@
+{
+  "date": "2026-11-26",
+  "scope": "Testable multi-track DATA foundation, not the full multi-media editor MVP.",
+  "decision": "Keep current React timeline, subtitle document/history, Tauri local storage and FFmpeg renderer. Add independent sequence module; no upstream code copied and no new dependencies.",
+  "sources": [
+    {
+      "repository": "https://github.com/AIEraDev/Clypra",
+      "revision": "43a536bb361daac50adba41f5e625eb1251c75b6",
+      "license": "MIT",
+      "reviewed": [
+        "src/store/timelineStore.ts",
+        "src/store/projectStore.ts",
+        "src/types/index.ts",
+        "src/core/timeline/sourceTime.ts",
+        "src/core/history/commands/SplitClipCommand.ts",
+        "src/components/editor/timeline/useWaveformData.ts",
+        "src/components/editor/preview/ProgramPreview.tsx",
+        "src/hooks/usePlaybackClock.ts",
+        "src/lib/export/cloudExport.ts",
+        "src/core/telemetry/CrashReportingService.ts",
+        "package.json"
+      ],
+      "findings": "React 19/Tauri 2 align with Kadraj. Zustand domain state, persistence facade and shared PlaybackClock/ProjectSession are separate. No playbackStore.ts found at inspected revision. NativeProgramPreview depends on Clypra runtime; engine packages, React DnD, fonts and UI dependencies make component transplant costly. Source peak cache sampled at viewport density provides waveform design reference. Cloud render endpoint and crash telemetry code exist; neither was imported. Local native build requires Rust/Tauri toolchain and media sidecars; complete upstream runtime not executed."
+    },
+    {
+      "repository": "https://github.com/devbyteai/clypra",
+      "revision": "acc2c004d36e51b7e2d6dd943137f9f7f0879f97",
+      "license": "MIT",
+      "reviewed": [
+        "src/store/timelineStore.ts",
+        "src/store/projectStore.ts",
+        "src/components/editor/preview/ProgramPreview.tsx",
+        "package.json"
+      ],
+      "findings": "Fork of AIEraDev; similar domain/persistence separation, own scheduler, GPU texture cache and session/clock hooks. Depends on @clypra/engine, Zustand and React DnD. Not a standalone timeline widget. No runtime/telemetry components adopted."
+    },
+    {
+      "repository": "https://github.com/ericjay5621/webav-video-editor",
+      "revision": "d31ae05409964bb95f29fbc807b9af6ef296190e",
+      "license": "MIT",
+      "reviewed": [
+        "src/components/TimelinePanel.tsx",
+        "src/editor/draftStore.ts",
+        "README.md",
+        "package.json"
+      ],
+      "findings": "Experimental local-first WebAV/WebCodecs editor, React 16.12 and Webpack 4. IndexedDB drafts, browser decode/composite/export. No render server required per README. Different React and render architecture; would duplicate existing FFmpeg path. Windows WebView2 codec behavior not validated."
+    }
+  ],
+  "licensing": "No third-party source, assets or dependencies copied. MIT notice obligations apply if later copying upstream code; repository URLs/revisions retained here for provenance.",
+  "foundation": {
+    "units": "seconds, finite values, playback speed 1",
+    "sourceRange": "sourceStart inclusive / sourceEnd exclusive",
+    "timelineRange": "timelineStart inclusive / timelineStart+duration exclusive",
+    "volume": "linear gain 0..1, data only until audio runtime integration",
+    "subtitleTrack": "Existing document.cues remains sole subtitle owner; sequence has a subtitle lane marker, no duplicate cue storage",
+    "history": "Immutable sequence lives in SubtitleDocument, so existing history snapshots and LatestWriter include it",
+    "compatibility": "Optional sequence field; unchanged legacy projects validate identically. legacySequence adapter requires successfully probed media duration; no invented duration",
+    "performance": "Compile per immutable sequence; binary-search each lane per playhead lookup. No decoded video/audio, waveform or canvas buffers in project data",
+    "unsupported": "App loads and preserves sequence data, but suppresses legacy preview/export when composition cannot be faithfully represented by one untrimmed video."
+  },
+  "completed": [
+    "validated assets/tracks/clips",
+    "pure add/move/trim/split/delete/volume operations",
+    "shared-time source resolver",
+    "project disk roundtrip and history integration",
+    "legacy project regression",
+    "10000 clip resolver regression"
+  ],
+  "notCompleted": [
+    "multi-file import UI",
+    "video/audio track dragging UI",
+    "sequential multi-video playback",
+    "audio playback and applied gain",
+    "waveform generation",
+    "multi-video/audio/subtitle MP4 render",
+    "native WebView2 integration test"
+  ],
+  "next": "Connect media import and one shared playback controller, then add FFmpeg composition and actual media/export parity tests before enabling multi-track editing UI."
+}

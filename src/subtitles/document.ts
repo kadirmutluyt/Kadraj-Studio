@@ -1,9 +1,10 @@
+import type {Sequence} from '../editor/sequence.ts';
 import {assertTiming} from './timing.ts';
 import type { Cue, Word } from '../types.ts';
 export type Grouping=1|2|3|4|5|'auto';
 export interface Token {id:string;text:string;start:number|null;end:number|null;estimated:boolean}
 export interface EditCue extends Cue {words:Token[];style?:Record<string,unknown>}
-export interface SubtitleDocument {version:1;cues:EditCue[];grouping:Grouping;defaultStyle?:Record<string,unknown>;importWarnings?:string[]}
+export interface SubtitleDocument {version:1;sequence?:Sequence;cues:EditCue[];grouping:Grouping;defaultStyle?:Record<string,unknown>;importWarnings?:string[]}
 export const emptyDocument=():SubtitleDocument=>({version:1,cues:[],grouping:3});
 const parts=(text:string)=>text.trim().split(/\s+/u).filter(Boolean);
 const id=()=>crypto.randomUUID();

@@ -1,3 +1,4 @@
+import {validateSequence} from '../editor/sequence.ts';
 import type { SubtitleDocument } from './document.ts';
 import {validStyle} from './style.ts';
 import {definitions,type Effect} from '../effects/model.ts';
@@ -16,6 +17,7 @@ export class LatestWriter<T> {
 export function validateProject(value:unknown):Project {
   const p=value as Project;
   if(!p||p.format!=='kadraj-project'||p.version!==1||!Number.isFinite(Date.parse(p.updatedAt))||!p.document||p.document.version!==1||!Array.isArray(p.document.cues)||p.document.cues.length>10000||!p.settings||!Array.isArray(p.effects)||p.effects.length>8||typeof p.script!=='string')throw Error('Geçersiz veya desteklenmeyen proje dosyası.');
+  if(p.document.sequence!==undefined)validateSequence(p.document.sequence);
   if(p.media&&typeof p.media.path!=='string')throw Error('Proje videosu geçersiz.');
   if(![1,2,3,4,5,'auto'].includes(p.document.grouping)||!['pad','crop'].includes(String(p.settings.fit))||![1,2,3,4,5,'auto'].includes(p.settings.wordsPerBlock as number))throw Error('Proje ayarları geçersiz.');
   if(p.document.defaultStyle)validStyle(p.document.defaultStyle);
