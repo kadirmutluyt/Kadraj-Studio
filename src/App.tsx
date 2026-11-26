@@ -1,4 +1,7 @@
-import {supportsLegacyPlayback} from './editor/sequence';
+import {ClipInspector} from './editor/ClipInspector';
+import {MediaLibrary} from './editor/MediaLibrary';
+import {mediaCues,isMediaId} from './editor/mediaEditing';
+import {emptySequence,legacySequence,addAsset,supportsLegacyPlayback,type Asset} from './editor/sequence';
 import {SubtitleTimeline} from './editor/SubtitleTimeline';
 import {ExportDialog} from './editor/ExportDialog';
 import {auditDocument} from './subtitles/timing';
@@ -51,6 +54,12 @@ export default function App() {
   const [timelineActive,setTimelineActive]=useState(false);
   const [exportOpen,setExportOpen]=useState(false);
   const doc=history.present,cues=(timelineDraft??doc).cues;
+  const editDoc=useMemo(()=>doc.sequence?doc:{...doc,sequence:media?legacySequence(media.path,media.duration):emptySequence()},[doc,media]);
+  const sequence=editDoc.sequence!;
+  const [assetErrors,setAssetErrors]=useState<Record<string,string>>({});
+  const multi=!!doc.sequence&&!supportsLegacyPlayback(doc.sequence,projectSource);
+  const duration=Math.max(media?.duration??0,...cues.map(c=>c.end),...sequence.clips.map(c=>c.timelineStart+c.duration),20)+(multi?10:0);
+  useEffect(()=>{if(multi){video.current?.pause();setPlaying(false);}},[multi]);
   const timing=useMemo(()=>auditDocument(doc,media?.duration),[doc,media?.duration]);
   const [styleScope,setStyleScope]=useState<'all'|'selected'>('all');
   const [safeArea,setSafeArea]=useState(true);
@@ -109,21 +118,34 @@ export default function App() {
     try { await action(); } catch (error) { tasks.reportError(error); }
     finally { interactionLock.current = false; setInteractionBusy(false); }
   }
+  async function addMedia(){
+    const paths=await open({multiple:true,filters:[{name:'Video ve ses',extensions:['mp4','mov','mkv','mp3','wav','m4a','aac','flac','ogg']}]});if(!paths)return;
+    const result=await task<{assets:(Omit<Asset,'id'>&{error?:string})[]}>({action:'catalog',paths:Array.isArray(paths)?paths:[paths]});if(!result)return;
+    let next=sequence;const errors={...assetErrors};
+    for(const item of result.assets){if(item.error){errors[item.path]=item.error;tasks.notify('warning',`${item.path}: ${item.error}`);continue;}delete errors[item.path];if(!next.assets.some(a=>a.path.toLowerCase()===item.path.toLowerCase()))next=addAsset(next,{id:crypto.randomUUID(),path:item.path,kind:item.kind,duration:item.duration});}
+    setAssetErrors(errors);if(next!==sequence)commit({...doc,sequence:next});
+  }
+  async function checkAssets(assets:Asset[]){
+    if(!assets.length)return;
+    const result=await task<{assets:{path:string;error?:string}[]}>({action:'catalog',paths:assets.map(a=>a.path)});
+    if(result)setAssetErrors(Object.fromEntries(result.assets.filter(a=>a.error).map(a=>[a.path,a.error!])));
+  }
   async function importVideo() {
-    if (cues.length && !await confirm('Yeni video mevcut altyazıları kaldırır. Devam edilsin mi?', { title: 'Video değiştir' })) return;
+    if ((cues.length||sequence.assets.length>0) && !await confirm('Yeni video mevcut altyazıları ve medya kurgusunu kaldırır. Devam edilsin mi?', { title: 'Video değiştir' })) return;
     const path = await open({ multiple: false, filters: [{ name: 'Video', extensions: ['mp4', 'mov', 'mkv'] }] });
     if (!path) return;
     const result = await task<Media>({ action: 'import', path });
     if (result) { setMedia(result); setProjectSource(result.path); setSelectedId(undefined); setPlaying(false); setHistory({past:[],present:emptyDocument(),future:[]}); setPosition(0); setAlignment(undefined); }
   }
   async function relinkVideo(){
+    if(multi){tasks.notify('warning','Bu işlem yalnız tek video projesinde kullanılabilir.');return;}
     const path=await open({multiple:false,filters:[{name:'Kaynak video',extensions:['mp4','mov','mkv']}]});if(!path)return;
     const result=await task<Media>({action:'import',path});if(!result)return;
     if(cues.some(c=>c.end>result.duration+.05))throw Error('Yeni video altyazı zamanlarından kısa. Düzenlemeler korunarak işlem durduruldu.');
-    setMedia(result);setProjectSource(result.path);setPosition(0);tasks.notify('info','Kaynak video bağlandı; altyazı düzenlemeleri korundu.');
+    setMedia(result);setProjectSource(result.path);if(doc.sequence)commit({...doc,sequence:legacySequence(result.path,result.duration)});setPosition(0);tasks.notify('info','Kaynak video bağlandı; altyazı düzenlemeleri korundu.');
   }
   async function recognize() {
-    if (!media) return;
+    if (!media || multi) return;
     if (cues.length && !await confirm('Yeniden oluşturma mevcut metin düzenlemelerini değiştirir. Devam edilsin mi?')) return;
     if (mode === 'align') {
       const result = await task<AlignmentResult>({ action: 'align', path: media.path, text: script, model, count: doc.grouping });
@@ -156,7 +178,7 @@ export default function App() {
     }
   }
   async function exportFile(kind: 'mp4' | 'srt' | 'ass') {
-    if (!media) return;
+    if (!media || multi) return;
     if (cues.length&&!canExportAlignment(alignment, script)) { tasks.notify('warning','Metni yeniden eşleştirin; geçerli bir altyazı sonucu bulunmuyor.'); return; }
     const invalid=timing.issues.filter(i=>!i.repaired);
     if(!timing.valid.length&&(kind!=='mp4'||cues.length>0)){tasks.notify('error','Dışa aktarılabilecek geçerli altyazı yok. İşaretli blokları düzeltin.');return;}
@@ -181,15 +203,16 @@ export default function App() {
     const result=await task<{effects:Effect[]}>({action:'load_effects',path});
     if(result)changeEffects(result.effects);
   }
-  function seekTime(value:number){const t=Math.max(0,Math.min(media?.duration??0,value));if(video.current)video.current.currentTime=t;setPosition(t);}
-  function selectCue(id:string|undefined){if(id===undefined){setSelectedId(undefined);return;}const cue=cues.find(c=>c.id===id);if(!cue)return;setSelectedId(id);setTab('captions');inspectorScroll.current?.scrollTo({top:0});seekTime(cue.start);}
+  function seekTime(value:number){const t=Math.max(0,Math.min(duration,value));if(video.current&&!multi)video.current.currentTime=t;setPosition(t);}
+  function selectCue(id:string|undefined){if(id===undefined){setSelectedId(undefined);return;}const cue=[...cues,...mediaCues(sequence)].find(c=>c.id===id);if(!cue)return;setSelectedId(id);setTab(isMediaId(id)?'media':'captions');inspectorScroll.current?.scrollTo({top:0});if(!isMediaId(id))seekTime(cue.start);}
   function timelineGesture(active:boolean){setTimelineActive(active);if(active)video.current?.pause();}
-  const exportDisabled = busy || !media || !cues.length || !canExportAlignment(alignment, script);
+  const exportDisabled = busy || multi || !media || !cues.length || !canExportAlignment(alignment, script);
 
   const projectSnapshot=useMemo(()=>({format:'kadraj-project' as const,version:1 as const,document:doc,media:projectSource?{path:projectSource}:undefined,settings:preset as unknown as Record<string,unknown>,effects,script,alignment}),[doc,projectSource,preset,effects,script,alignment]);
   async function restoreProject(project:Project) {
-    setMedia(undefined);setProjectSource(project.media?.path);
+    setAssetErrors({});setMedia(undefined);setPosition(0);setPlaying(false);setProjectSource(project.media?.path);
     setHistory({past:[],present:project.document,future:[]});setPreset(project.settings as unknown as Preset);setEffects(project.effects as Effect[]);setScript(project.script);setAlignment(project.alignment as AlignmentResult|undefined);setSelectedId(undefined);
+    if(project.document.sequence)await checkAssets(project.document.sequence.assets);
     if(project.document.sequence&&!supportsLegacyPlayback(project.document.sequence,project.media?.path)){tasks.notify('warning','Çok kanallı kurgu verisi korundu. Bu sürümde çoklu medya önizlemesi ve MP4 render henüz desteklenmiyor.');return;}
     if(project.media){const result=await task<Media>({action:'import',path:project.media.path});if(result)setMedia(result);else tasks.notify('error','Proje düzenlemeleri yüklendi ancak kaynak video açılamadı. Kaynak yolu ve dosyayı kontrol edin.');}
   }
@@ -198,12 +221,13 @@ export default function App() {
   async function openProject(){await projectStore.flush();const path=await open({multiple:false,filters:[{name:'Kadraj projesi',extensions:['json']}]});if(path){const result=await invoke<{data:unknown}>('read_local',{slot:'project',path});await restoreProject(validateProject(result.data));projectStore.enable();}}
   useEffect(()=>{const key=(event:KeyboardEvent)=>{if(busy||!(event.ctrlKey||event.metaKey)||event.altKey)return;const k=event.key.toLowerCase();if(k==='z'||k==='y'){event.preventDefault();if(k==='y'||event.shiftKey)redo();else undo();}};window.addEventListener('keydown',key);return()=>window.removeEventListener('keydown',key);},[busy]);
   useEffect(()=>{if(!cues.some(c=>c.id===selectedId))setStyleScope('all');},[cues,selectedId]);
+  const selectedClip=sequence.clips.find(c=>'media:'+c.id===selectedId);
   const selected = cues.find(c => c.id === selectedId);
   const selectedStyle=validStyle({...baseStyle,...(styleScope==='selected'?selected?.style:{})});
   function applyStyle(value:SubtitleStyle){if(styleScope==='selected'&&selected)commit({...doc,cues:cues.map(c=>c.id===selected.id?{...c,style:{...value}}:c)},'style:'+selected.id);else commit({...doc,defaultStyle:{...value},cues:cues.map(c=>({...c,style:undefined}))},'style:all');}
 
   return <main style={{ '--left-width': `${leftWidth}px`, '--right-width': `${rightWidth}px`, '--timeline-height': `${timelineHeight}px` } as CSSProperties}>
-    <header><div className="brand">K<span>▧</span></div><div><h1>Kadraj Studio</h1><p>YEREL ALTYAZI ATÖLYESİ</p></div><div className="project-actions"><small role="status">{projectStore.saveState}</small><button disabled={busy} onClick={()=>void safely(openProject)}>Proje aç</button><button disabled={busy} onClick={()=>void safely(saveProjectCopy)}>Farklı kaydet</button><button disabled={busy||!history.past.length} onClick={undo}>↶</button><button disabled={busy||!history.future.length} onClick={redo}>↷</button></div><span className="privacy">● Videolarınız cihazınızda kalır</span><button className="primary editor-export" disabled={busy||!media||(cues.length>0&&!canExportAlignment(alignment,script))} onClick={()=>setExportOpen(true)}>Dışa Aktar</button></header>
+    <header><div className="brand">K<span>▧</span></div><div><h1>Kadraj Studio</h1><p>YEREL ALTYAZI ATÖLYESİ</p></div><div className="project-actions"><small role="status">{projectStore.saveState}</small><button disabled={busy} onClick={()=>void safely(openProject)}>Proje aç</button><button disabled={busy} onClick={()=>void safely(saveProjectCopy)}>Farklı kaydet</button><button disabled={busy||!history.past.length} onClick={undo}>↶</button><button disabled={busy||!history.future.length} onClick={redo}>↷</button></div><span className="privacy">● Videolarınız cihazınızda kalır</span><button className="primary editor-export" disabled={busy||multi||!media||(cues.length>0&&!canExportAlignment(alignment,script))} onClick={()=>setExportOpen(true)}>Dışa Aktar</button></header>
     {!isTauri() && <aside className="error">Tarayıcı görünümü. Dosya ve motor işlemleri için <code>npm run tauri dev</code> kullanın.</aside>}
     {projectStore.failed&&isTauri()&&<aside className="error">Yerel proje yükleniyor veya kayıt okunamadı. Hata bildirimi varsa veriyi kontrol edin. <button onClick={()=>void safely(async()=>{if(await confirm('Mevcut düzenlemelerle yeni otomatik kayıt başlatılsın mı? Önceki dosya yedeklenir.'))projectStore.enable();})}>Bu düzenlemelerle kayda devam et</button></aside>}
     {projectStore.loading&&isTauri()&&<div className="project-loading" role="status">Yerel proje yükleniyor…</div>}
@@ -216,13 +240,13 @@ export default function App() {
         <button disabled title="Yakında">Geçişler <small>Yakında</small></button>
       </nav><div className="panel-scroll">
       {tab === 'effects' ? <EffectStack effects={effects} onChange={changeEffects} busy={busy || !isTauri()} onSave={() => void safely(saveEffects)} onLoad={() => void safely(loadEffects)}/> : tab === 'media' ? <><h2><span>Medya kütüphanesi</span></h2>        <button disabled={busy || !isTauri()} className="primary" onClick={() => void safely(importVideo)}>＋ Video içe aktar</button>
-        <p className="hint">MP4, MOV veya MKV</p>{projectSource&&cues.length>0&&<button disabled={busy} onClick={()=>void safely(relinkVideo)}>Kaynak videoyu yeniden bağla</button>}
+        <p className="hint">Tek video düzenleme: MP4, MOV veya MKV</p><MediaLibrary sequence={sequence} errors={assetErrors} busy={busy||!isTauri()} onAdd={()=>void safely(addMedia)}/>{projectSource&&cues.length>0&&<button disabled={busy} onClick={()=>void safely(relinkVideo)}>Kaynak videoyu yeniden bağla</button>}
         {media && <div className="metadata"><strong title={media.path}>{media.path.split(/[\\/]/).pop()}</strong><p>{media.width} × {media.height} · {media.fps.toFixed(2)} FPS</p><p>{time(media.duration)}{!media.hasAudio && ' · Ses yok'}</p></div>}
 <button onClick={() => setTab('captions')}>Altyazı araçlarına geç →</button></> : <><h2><span>Altyazı oluştur</span></h2>        <fieldset disabled={busy || !isTauri()}><label>Türkçe konuşma modeli<select value={model} onChange={e => setModel(e.target.value)}><option value="tiny">Tiny · hızlı deneme</option><option value="base">Base · dengeli</option><option value="small">Small · daha yüksek doğruluk</option></select></label>
           <button onClick={() => void task({ action: 'download', model })}>Seçilen modeli indir</button><p className="hint">Yalnızca ilk kurulumda internet gerekir. Tanıma CPU üzerinde, çevrimdışı çalışır.</p>
           <label>Altyazı modu<select value={mode} onChange={e => setMode(e.target.value as 'auto' | 'align')}><option value="auto">Otomatik (Whisper)</option><option value="align">Metinle Eşleştir</option></select></label>
           {mode === 'align' && <AlignmentInput text={script} onChange={value => { setScript(value); }} onLoad={() => void safely(loadScript)}/>}
-          <button disabled={!media?.hasAudio || (mode === 'align' && !script.trim())} onClick={() => void safely(recognize)}>{mode === 'align' ? 'Metni konuşmayla eşleştir' : 'Türkçe altyazı oluştur'}</button>
+          <button disabled={multi||!media?.hasAudio || (mode === 'align' && !script.trim())} onClick={() => void safely(recognize)}>{mode === 'align' ? 'Metni konuşmayla eşleştir' : 'Türkçe altyazı oluştur'}</button>
         </fieldset>
         {alignment && <AlignmentNotice result={alignment} changed={script !== alignment.sourceText}/>}
 </>}
@@ -231,18 +255,19 @@ export default function App() {
       <section className="panel preview"><h2>03 <span>Dikey önizleme</span><small>9:16</small></h2>
         <div ref={previewStage} className="preview-stage">
         <div ref={canvas} className="canvas">
-          {media ? <video ref={video} key={media.preview} crossOrigin="anonymous" preload="metadata" src={convertFileSrc(media.preview)} style={{ objectFit: preset.fit === 'pad' ? 'contain' : 'cover' }} onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={() => setPlaying(false)} controls={gpuStatus !== 'live'} controlsList="nofullscreen" disablePictureInPicture onTimeUpdate={e => setPosition(e.currentTarget.currentTime)} onSeeked={e => setPosition(e.currentTarget.currentTime)} onError={() => tasks.notify('error','Önizleme oynatılamadı. Videoyu yeniden içe aktarın.',`preview:${media.preview}`)}/> : <div className="empty">▧<strong>Hikâyen burada başlıyor.</strong><p>Videonu ekle, Türkçe altyazını oluştur.</p></div>}
-          {media && <LiveEffects video={video} source={media.preview} settings={liveSettings} onStatus={liveStatus}/>}
-          {media && <SubtitleCanvas video={video} source={media.preview} cues={cues} base={baseStyle} quality={quality}/>}
+          {media&&!multi ? <video ref={video} key={media.preview} crossOrigin="anonymous" preload="metadata" src={convertFileSrc(media.preview)} style={{ objectFit: preset.fit === 'pad' ? 'contain' : 'cover' }} onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={() => setPlaying(false)} controls={gpuStatus !== 'live'} controlsList="nofullscreen" disablePictureInPicture onTimeUpdate={e => setPosition(e.currentTarget.currentTime)} onSeeked={e => setPosition(e.currentTarget.currentTime)} onError={() => tasks.notify('error','Önizleme oynatılamadı. Videoyu yeniden içe aktarın.',`preview:${media.preview}`)}/> : <div className="empty">▧<strong>{multi?'Kurgu düzenleme modu':'Hikâyen burada başlıyor.'}</strong><p>{multi?'Çoklu klip önizlemesi ve MP4 çıktısı henüz desteklenmiyor. Düzenlemeler kaydedilir.':'Videonu ekle, Türkçe altyazını oluştur.'}</p></div>}
+          {media&&!multi && <LiveEffects video={video} source={media.preview} settings={liveSettings} onStatus={liveStatus}/>}
+          {media&&!multi && <SubtitleCanvas video={video} source={media.preview} cues={cues} base={baseStyle} quality={quality}/>}
           {safeArea && <div className="safe-area" aria-hidden="true"/>}
         </div>
         {media && <button className="preview-fullscreen" onClick={() => void toggleFullscreen()} aria-label={fullscreen ? 'Tam ekrandan çık' : 'Altyazıyla tam ekran önizle'}>{fullscreen ? 'Tam ekrandan çık (Esc)' : '⛶ Tam ekran'}</button>}
-        </div><div className="transport"><button disabled={!media} aria-label={playing ? 'Duraklat' : 'Oynat'} onClick={() => { if (video.current) { if (video.current.paused) void video.current.play().catch(error => tasks.reportError(error)); else video.current.pause(); } }}>{playing ? 'Ⅱ' : '▶'}</button><input aria-label="Video konumu" type="range" min={0} max={media?.duration ?? 0} step="0.01" value={position} disabled={!media} onChange={e => { const value=Number(e.target.value); if(video.current)video.current.currentTime=value; setPosition(value); }}/><label className="preview-volume">Ses<input aria-label="Ses düzeyi" type="range" min="0" max="1" step=".05" defaultValue="1" onChange={e=>{if(video.current)video.current.volume=Number(e.target.value);}}/></label></div><p className="hint">{time(position)} / {time(media?.duration ?? 0)} · Önizleme yaklaşık; son çıktı libass ile işlenir.</p>
+        </div><div className="transport"><button disabled={!media||multi} aria-label={playing ? 'Duraklat' : 'Oynat'} onClick={() => { if (video.current) { if (video.current.paused) void video.current.play().catch(error => tasks.reportError(error)); else video.current.pause(); } }}>{playing ? 'Ⅱ' : '▶'}</button><input aria-label="Video konumu" type="range" min={0} max={media?.duration ?? 0} step="0.01" value={position} disabled={!media||multi} onChange={e => { const value=Number(e.target.value); if(video.current)video.current.currentTime=value; setPosition(value); }}/><label className="preview-volume">Ses<input aria-label="Ses düzeyi" type="range" min="0" max="1" step=".05" defaultValue="1" onChange={e=>{if(video.current)video.current.volume=Number(e.target.value);}}/></label></div><p className="hint">{time(position)} / {time(media?.duration ?? 0)} · Önizleme yaklaşık; son çıktı libass ile işlenir.</p>
         <label className="preview-quality">Önizleme kalitesi<select value={quality} onChange={e=>setQuality(e.target.value as PreviewQuality)}>{Object.entries(qualities).map(([key,q])=><option key={key} value={key}>{q.label} · {q.width}×{q.height} · {q.fps} FPS</option>)}</select></label>
         {effects.some(e=>e.enabled) && <p className="hint preview-effect-status">{gpuStatus==='live'?'WebGL2 canlı önizleme':gpuStatus==='unavailable'?'GPU kullanılamıyor · Efektsiz önizleme; MP4 efektleri korunur':'Video karesi bekleniyor'}</p>}
       </section>
       <Splitter label="Sağ panel genişliği" value={rightWidth} min={220} max={420} reverse onChange={setRightWidth}/>
       <section className="panel inspector"><h2><span>Öğe ayarları</span></h2><div className="panel-scroll" ref={inspectorScroll}>
+        {selectedClip&&<ClipInspector sequence={sequence} clip={selectedClip} position={position} busy={busy} onChange={(sequence,key)=>commit({...doc,sequence},key)} onClear={()=>setSelectedId(undefined)} onError={message=>tasks.notify('warning',message)}/>}
         {selected ? <div className="selected-cue"><h3>Seçili altyazı</h3><p className="hint">{time(selected.start)} → {time(selected.end)}</p><textarea aria-label="Seçili altyazı metni" disabled={busy} value={selected.text} onChange={e => commit(editText(doc,selected.id,e.target.value),'text:'+selected.id)}/><CueWarning result={alignment} cue={selected}/>{timing.issues.filter(i=>i.cueId===selected.id).map((i,n)=><p className="hint" key={n}>⚠ {i.message}</p>)}{(!hasWordTimes(selected)||selected.words.some(w=>w.estimated))&&<p className="hint">{selected.words.some(w=>w.estimated)?"≈ Tahmini zamanlama — düzenleyebilir veya silebilirsiniz.":"⚠ Kelime zamanları eksik."}</p>}
         <div className="row"><input aria-label="Bölme kelimesi" type="number" min={1} max={Math.max(1,selected.words.length-1)} value={splitAt} onChange={e=>setSplitAt(Number(e.target.value))}/><button disabled={busy||selected.words.length<2} onClick={()=>void editSafely(()=>commit(splitCue(doc,selected.id,splitAt)))}>Böl</button><button disabled={busy||cues.at(-1)?.id===selected.id} onClick={()=>void editSafely(()=>commit(mergeCue(doc,selected.id)))}>Sonrakiyle birleştir</button><button disabled={busy} onClick={()=>{commit(deleteCue(doc,selected.id));setSelectedId(undefined);}}>Altyazıyı sil</button></div>
         <label>Başlangıç (sn)<input key={selected.id+'start'+selected.start} type="number" step="0.01" defaultValue={selected.start} disabled={busy} onBlur={e=>{const input=e.currentTarget;void editSafely(()=>{try{commit(timeCue(doc,selected.id,Number(input.value),selected.end,media?.duration??selected.end));}catch(error){input.value=String(selected.start);throw error;}});}}/></label><label>Bitiş (sn)<input key={selected.id+'end'+selected.end} type="number" step="0.01" defaultValue={selected.end} disabled={busy} onBlur={e=>{const input=e.currentTarget;void editSafely(()=>{try{commit(timeCue(doc,selected.id,selected.start,Number(input.value),media?.duration??selected.end));}catch(error){input.value=String(selected.end);throw error;}});}}/></label></div> : <p className="hint">Düzenlemek için alttaki listeden bir altyazı seçin.</p>}
@@ -258,7 +283,7 @@ export default function App() {
     <section className="panel captions">
       {alignment && <AlignmentNotice result={alignment} changed={script !== alignment.sourceText}/>}
       {!!doc.importWarnings?.length&&<details className="alignment-notice"><summary>⚠ {doc.importWarnings.length} kelime zamanlaması kontrol gerektiriyor</summary>{doc.importWarnings.slice(0,100).map((w,i)=><p key={i}>{w}</p>)}</details>}
-      <SubtitleTimeline document={timelineDraft??doc} duration={media?.duration??0} position={position} playing={playing} selected={selectedId} disabled={engineBusy} onSelect={selectCue} onSeek={seekTime} onGesture={timelineGesture} onPreview={setTimelineDraft} onCommit={next=>commit(next)}/>
+      <SubtitleTimeline document={timelineDraft??editDoc} duration={duration} position={position} playing={playing} selected={selectedId} disabled={engineBusy} onSelect={selectCue} onSeek={seekTime} onGesture={timelineGesture} onPreview={setTimelineDraft} onCommit={next=>commit(next)} onError={message=>tasks.notify('warning',message)}/>
     </section>
     {exportOpen&&media&&<ExportDialog media={media} fit={preset.fit} busy={busy} onFit={fit=>setPreset(p=>({...p,fit}))} onClose={()=>setExportOpen(false)} onExport={()=>{setExportOpen(false);void safely(()=>exportFile('mp4'));}}/>}
     <TaskCenter/>

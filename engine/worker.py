@@ -23,7 +23,10 @@ def main():
     action = request['action']
     ACTION = action
     progress = Reporter(send, request.get('taskId'))
-    if action == 'import':
+    if action == 'catalog':
+        from engine.catalog import catalog
+        result = catalog(request['paths'])
+    elif action == 'import':
         result = preview(request['path'], Path(request['cache'])/'previews', progress)
     elif action == 'fonts':
         from engine.fonts import families

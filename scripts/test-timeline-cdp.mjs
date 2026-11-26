@@ -45,6 +45,31 @@ export async function testTimeline(send){
  assert.ok((await read("document.querySelector('dialog').innerText")).includes('1080 × 1920'));assert.ok((await read("document.querySelector('dialog').innerText")).includes('CRF 20'));
  await read("const select=document.querySelector('dialog select');select.value='crop';select.dispatchEvent(new Event('change',{bubbles:true}))");await settle();assert.equal(await read('window.ui.fit'),'crop');
  const button=await read("(()=>{const r=document.querySelector('dialog .primary').getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()");await click(button.x,button.y);assert.equal(await read('window.ui.exports'),1);
+ await read('window.enableMedia()');await settle();
+ const drop=async(asset,kind,seconds)=>{
+  const g=await read("(()=>{const v=document.querySelector('.timeline-viewport'),t=document.querySelector('[data-track-type="+kind+"]');v.scrollTop=t.offsetTop-30;const r=t.getBoundingClientRect(),vr=v.getBoundingClientRect();return {x:vr.x,y:r.y+40,scale:parseFloat(document.querySelector('.timeline-content').style.width)/30}})()");
+  for(const type of ['dragEnter','dragOver','drop'])await send('Input.dispatchDragEvent',{type,x:g.x+seconds*g.scale,y:g.y,data:{items:[{mimeType:'application/x-kadraj-asset',data:asset}],dragOperationsMask:1}});
+  await settle();
+ };
+ await drop('v1','video',0);await drop('v2','video',5);await drop('a1','audio',0);
+ assert.equal(await read('window.ui.h.present.sequence.clips.length'),3,'media drops');
+ const mediaBox=()=>read("(()=>{const v=document.querySelector('.timeline-viewport');v.scrollTop=0;const c=document.querySelector('[data-track-type=video] .timeline-clip'),r=c.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,scale:r.width/window.ui.h.present.sequence.clips[0].duration}})()");
+ let mb=await mediaBox();await drag(mb.x+mb.width/2,mb.y+30,mb.scale*.5);
+ assert.ok(Math.abs(await read('window.ui.h.present.sequence.clips[0].timelineStart')-.5)<.02,'media move');
+ mb=await mediaBox();await drag(mb.x+mb.width-3,mb.y+30,-mb.scale);
+ assert.ok(Math.abs(await read('window.ui.h.present.sequence.clips[0].duration')-3)<.02,'media trim');
+ await read('window.setPosition(2)');await settle();const splitButton=await read("(()=>{const r=Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='İmleçte böl').getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()");await click(splitButton.x,splitButton.y);await settle();
+ assert.equal(await read('window.ui.h.present.sequence.clips.length'),4,'media split');
+ const gain=await read("(()=>{const r=document.querySelector('[aria-label=\"Klip ses seviyesi\"]').getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()");await click(gain.x,gain.y);
+ assert.ok((await read('window.ui.h.present.sequence.clips[0].volume'))<1,'gain stored');
+ await click(splitButton.x,splitButton.y+3); // focus a button before Delete; split is now at an edge and disabled
+ await read("document.querySelector('.timeline-viewport').focus()");
+
+ await send('Input.dispatchKeyEvent',{type:'keyDown',key:'Delete',code:'Delete'});await settle();assert.equal(await read('window.ui.h.present.sequence.clips.length'),3);
+ await send('Input.dispatchKeyEvent',{type:'keyDown',key:'z',code:'KeyZ',modifiers:2});await settle();assert.equal(await read('window.ui.h.present.sequence.clips.length'),4);
+ await send('Input.dispatchKeyEvent',{type:'keyDown',key:'y',code:'KeyY',modifiers:2});await settle();assert.equal(await read('window.ui.h.present.sequence.clips.length'),3);
+ const beforeReopen=await read('JSON.stringify(window.ui.h.present)');await read('window.reopen()');await settle();assert.equal(await read('JSON.stringify(window.ui.h.present)'),beforeReopen);
+ assert.equal(await read('window.ui.h.present.cues.length'),2,'subtitles preserved');
  await read('window.setDuration(20)');await settle();
  await read("Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='Sığdır').click()");await settle();
  assert.ok(await read("Math.abs(document.querySelector('.timeline-content').getBoundingClientRect().width-document.querySelector('.timeline-viewport').clientWidth)<2"),'20 second fit');
@@ -69,6 +94,6 @@ export async function testTimeline(send){
  assert.ok(await read("document.querySelector('.workspace').getBoundingClientRect().height>190"));
  assert.equal(await read('document.documentElement.scrollHeight<=640'),true);
  const editor=await send('Page.captureScreenshot',{format:'png'});await writeFile('test-output/timeline-ui/editor.png',Buffer.from(editor.data,'base64'));
- await read("window.runTests=()=>({status:'passed',checks:['10000 clips bounded DOM','long video end','playhead follow and manual override','wheel pan','Shift wheel','middle pan','clear selection','scrub','delete undo redo','seek','pointer anchored zoom','drag','both trim handles','bounds and collisions','undo redo','Escape rollback','supported export settings','export callback','960x640 editor layout']})");
+ await read("window.runTests=()=>({status:'passed',checks:['three media drops','media move trim split delete','media undo redo reopen','10000 clips bounded DOM','long video end','playhead follow and manual override','wheel pan','Shift wheel','middle pan','clear selection','scrub','delete undo redo','seek','pointer anchored zoom','drag','both trim handles','bounds and collisions','undo redo','Escape rollback','supported export settings','export callback','960x640 editor layout']})");
 
 }
