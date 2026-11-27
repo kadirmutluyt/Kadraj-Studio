@@ -60,6 +60,16 @@ fn run_worker(app: tauri::AppHandle, mut request: Value) -> Result<Value, Value>
     if !status.success() { return Err(bridge_error(format!("Motor başarısız: {diagnostic}"))); }
     let result = result.ok_or_else(|| bridge_error("Motor sonuç döndürmedi"))?;
     if let Some(path) = result["preview"].as_str() { app.asset_protocol_scope().allow_file(path).map_err(bridge_error)?; }
+    if request["action"] == "import" {
+        if let Some(path) = result["path"].as_str() { app.asset_protocol_scope().allow_file(path).map_err(bridge_error)?; }
+    }
+    if let Some(assets) = result["assets"].as_array() {
+        for asset in assets {
+            if asset["error"].is_null() {
+                if let Some(path) = asset["path"].as_str() { app.asset_protocol_scope().allow_file(path).map_err(bridge_error)?; }
+            }
+        }
+    }
     Ok(result)
 }
 

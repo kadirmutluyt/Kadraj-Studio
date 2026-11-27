@@ -1,3 +1,4 @@
+import {SequencePlayer,type Transport} from './editor/SequencePlayer';
 import {ClipInspector} from './editor/ClipInspector';
 import {MediaLibrary} from './editor/MediaLibrary';
 import {mediaCues,isMediaId} from './editor/mediaEditing';
@@ -46,6 +47,7 @@ export default function App() {
   const [rightWidth, setRightWidth] = useState(280);
   const [timelineHeight, setTimelineHeight] = useState(260);
   const [selectedId, setSelectedId] = useState<string>();
+  const transport=useRef<Transport|null>(null);
   const [playing, setPlaying] = useState(false);
   const [projectSource,setProjectSource]=useState<string>();
   const [media, setMedia] = useState<Media>();
@@ -203,9 +205,9 @@ export default function App() {
     const result=await task<{effects:Effect[]}>({action:'load_effects',path});
     if(result)changeEffects(result.effects);
   }
-  function seekTime(value:number){const t=Math.max(0,Math.min(duration,value));if(video.current&&!multi)video.current.currentTime=t;setPosition(t);}
+  function seekTime(value:number){const t=Math.max(0,Math.min(duration,value));if(multi&&transport.current){transport.current.seek(t);return;}if(video.current)video.current.currentTime=Math.min(media?.duration??t,t);setPosition(Math.min(media?.duration??t,t));}
   function selectCue(id:string|undefined){if(id===undefined){setSelectedId(undefined);return;}const cue=[...cues,...mediaCues(sequence)].find(c=>c.id===id);if(!cue)return;setSelectedId(id);setTab(isMediaId(id)?'media':'captions');inspectorScroll.current?.scrollTo({top:0});if(!isMediaId(id))seekTime(cue.start);}
-  function timelineGesture(active:boolean){setTimelineActive(active);if(active)video.current?.pause();}
+  function timelineGesture(active:boolean){setTimelineActive(active);if(active){video.current?.pause();transport.current?.pause();}}
   const exportDisabled = busy || multi || !media || !cues.length || !canExportAlignment(alignment, script);
 
   const projectSnapshot=useMemo(()=>({format:'kadraj-project' as const,version:1 as const,document:doc,media:projectSource?{path:projectSource}:undefined,settings:preset as unknown as Record<string,unknown>,effects,script,alignment}),[doc,projectSource,preset,effects,script,alignment]);
@@ -213,7 +215,7 @@ export default function App() {
     setAssetErrors({});setMedia(undefined);setPosition(0);setPlaying(false);setProjectSource(project.media?.path);
     setHistory({past:[],present:project.document,future:[]});setPreset(project.settings as unknown as Preset);setEffects(project.effects as Effect[]);setScript(project.script);setAlignment(project.alignment as AlignmentResult|undefined);setSelectedId(undefined);
     if(project.document.sequence)await checkAssets(project.document.sequence.assets);
-    if(project.document.sequence&&!supportsLegacyPlayback(project.document.sequence,project.media?.path)){tasks.notify('warning','Çok kanallı kurgu verisi korundu. Bu sürümde çoklu medya önizlemesi ve MP4 render henüz desteklenmiyor.');return;}
+    if(project.document.sequence&&!supportsLegacyPlayback(project.document.sequence,project.media?.path)){tasks.notify('warning','Çok kanallı kurgu yüklendi. Birleşik MP4 çıktısı henüz desteklenmiyor.');return;}
     if(project.media){const result=await task<Media>({action:'import',path:project.media.path});if(result)setMedia(result);else tasks.notify('error','Proje düzenlemeleri yüklendi ancak kaynak video açılamadı. Kaynak yolu ve dosyayı kontrol edin.');}
   }
   const projectStore=useProject(projectSnapshot,restoreProject);
@@ -255,13 +257,13 @@ export default function App() {
       <section className="panel preview"><h2>03 <span>Dikey önizleme</span><small>9:16</small></h2>
         <div ref={previewStage} className="preview-stage">
         <div ref={canvas} className="canvas">
-          {media&&!multi ? <video ref={video} key={media.preview} crossOrigin="anonymous" preload="metadata" src={convertFileSrc(media.preview)} style={{ objectFit: preset.fit === 'pad' ? 'contain' : 'cover' }} onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={() => setPlaying(false)} controls={gpuStatus !== 'live'} controlsList="nofullscreen" disablePictureInPicture onTimeUpdate={e => setPosition(e.currentTarget.currentTime)} onSeeked={e => setPosition(e.currentTarget.currentTime)} onError={() => tasks.notify('error','Önizleme oynatılamadı. Videoyu yeniden içe aktarın.',`preview:${media.preview}`)}/> : <div className="empty">▧<strong>{multi?'Kurgu düzenleme modu':'Hikâyen burada başlıyor.'}</strong><p>{multi?'Çoklu klip önizlemesi ve MP4 çıktısı henüz desteklenmiyor. Düzenlemeler kaydedilir.':'Videonu ekle, Türkçe altyazını oluştur.'}</p></div>}
+          {multi ? <SequencePlayer sequence={sequence} transport={transport} url={convertFileSrc} onTime={setPosition} onPlaying={setPlaying} onError={message=>tasks.notify('error',message,'sequence-playback')} cues={cues} base={baseStyle} settings={liveSettings}/> : media ? <video ref={video} key={media.preview} crossOrigin="anonymous" preload="metadata" src={convertFileSrc(media.preview)} style={{ objectFit: preset.fit === 'pad' ? 'contain' : 'cover' }} onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={() => setPlaying(false)} controls={gpuStatus !== 'live'} controlsList="nofullscreen" disablePictureInPicture onTimeUpdate={e => setPosition(e.currentTarget.currentTime)} onSeeked={e => setPosition(e.currentTarget.currentTime)} onError={() => tasks.notify('error','Önizleme oynatılamadı. Videoyu yeniden içe aktarın.',`preview:${media.preview}`)}/> : <div className="empty">▧<strong>Hikâyen burada başlıyor.</strong><p>Videonu ekle, Türkçe altyazını oluştur.</p></div>}
           {media&&!multi && <LiveEffects video={video} source={media.preview} settings={liveSettings} onStatus={liveStatus}/>}
           {media&&!multi && <SubtitleCanvas video={video} source={media.preview} cues={cues} base={baseStyle} quality={quality}/>}
           {safeArea && <div className="safe-area" aria-hidden="true"/>}
         </div>
         {media && <button className="preview-fullscreen" onClick={() => void toggleFullscreen()} aria-label={fullscreen ? 'Tam ekrandan çık' : 'Altyazıyla tam ekran önizle'}>{fullscreen ? 'Tam ekrandan çık (Esc)' : '⛶ Tam ekran'}</button>}
-        </div><div className="transport"><button disabled={!media||multi} aria-label={playing ? 'Duraklat' : 'Oynat'} onClick={() => { if (video.current) { if (video.current.paused) void video.current.play().catch(error => tasks.reportError(error)); else video.current.pause(); } }}>{playing ? 'Ⅱ' : '▶'}</button><input aria-label="Video konumu" type="range" min={0} max={media?.duration ?? 0} step="0.01" value={position} disabled={!media||multi} onChange={e => { const value=Number(e.target.value); if(video.current)video.current.currentTime=value; setPosition(value); }}/><label className="preview-volume">Ses<input aria-label="Ses düzeyi" type="range" min="0" max="1" step=".05" defaultValue="1" onChange={e=>{if(video.current)video.current.volume=Number(e.target.value);}}/></label></div><p className="hint">{time(position)} / {time(media?.duration ?? 0)} · Önizleme yaklaşık; son çıktı libass ile işlenir.</p>
+        </div><div className="transport"><button disabled={!media&&!multi} aria-label={playing ? 'Duraklat' : 'Oynat'} onClick={() => { if(multi){if(playing)transport.current?.pause();else transport.current?.play();return;} if (video.current) { if (video.current.paused) void video.current.play().catch(error => tasks.reportError(error)); else video.current.pause(); } }}>{playing ? 'Ⅱ' : '▶'}</button><button disabled={!media&&!multi} aria-label="Durdur" onClick={()=>{if(multi)transport.current?.pause();else video.current?.pause();seekTime(0);}}>■</button><input aria-label="Video konumu" type="range" min={0} max={multi?sequence.clips.reduce((n,c)=>Math.max(n,c.timelineStart+c.duration),0):media?.duration??0} step="0.01" value={position} disabled={!media&&!multi} onChange={e => { const value=Number(e.target.value); seekTime(value); }}/><label className="preview-volume">Ses<input disabled={multi} aria-label="Ses düzeyi" type="range" min="0" max="1" step=".05" defaultValue="1" onChange={e=>{if(video.current)video.current.volume=Number(e.target.value);}}/></label></div><p className="hint">{time(position)} / {time(multi?sequence.clips.reduce((n,c)=>Math.max(n,c.timelineStart+c.duration),0):media?.duration??0)} · Önizleme yaklaşık; son çıktı libass ile işlenir.</p>
         <label className="preview-quality">Önizleme kalitesi<select value={quality} onChange={e=>setQuality(e.target.value as PreviewQuality)}>{Object.entries(qualities).map(([key,q])=><option key={key} value={key}>{q.label} · {q.width}×{q.height} · {q.fps} FPS</option>)}</select></label>
         {effects.some(e=>e.enabled) && <p className="hint preview-effect-status">{gpuStatus==='live'?'WebGL2 canlı önizleme':gpuStatus==='unavailable'?'GPU kullanılamıyor · Efektsiz önizleme; MP4 efektleri korunur':'Video karesi bekleniyor'}</p>}
       </section>

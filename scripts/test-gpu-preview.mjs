@@ -2,8 +2,15 @@
 import {spawn,spawnSync} from 'node:child_process';
 import {mkdir,readFile,writeFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
-const suite=process.argv[2]??'gpu-preview';if(!['gpu-preview','subtitle-render','timeline-ui'].includes(suite))throw Error('Unknown test suite');
+const suite=process.argv[2]??'gpu-preview';if(!['gpu-preview','subtitle-render','timeline-ui','sequence-player'].includes(suite))throw Error('Unknown test suite');
 const root=resolve('.'),profile=resolve('.cache/gpu-test-edge-'+Date.now());await mkdir(profile,{recursive:true});
+if(suite==='sequence-player'){
+ await mkdir('test-output/playback',{recursive:true});
+ for(const [name,color,hz] of [['red','red',220],['blue','blue',330]]){
+  const r=spawnSync('ffmpeg',['-v','error','-y','-f','lavfi','-i',`color=c=${color}:s=108x192:r=30:d=2`,'-f','lavfi','-i',`sine=frequency=${hz}:duration=2`,'-c:v','libx264','-pix_fmt','yuv420p','-c:a','aac','-shortest',`test-output/playback/${name}.mp4`],{windowsHide:true});if(r.status!==0)throw Error(String(r.stderr));
+ }
+ const r=spawnSync('ffmpeg',['-v','error','-y','-f','lavfi','-i','sine=frequency=440:duration=3','test-output/playback/tone.wav'],{windowsHide:true});if(r.status!==0)throw Error(String(r.stderr));
+}
 const edge=process.env.KADRAJ_EDGE ?? 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe';
 const process_=spawn(edge,['--headless=new','--disable-extensions','--disable-background-networking','--no-first-run','--no-default-browser-check','--remote-debugging-port=0',`--user-data-dir=${profile}`,'--autoplay-policy=no-user-gesture-required','about:blank'],{windowsHide:true,stdio:'ignore'});
 let socket,monitor;

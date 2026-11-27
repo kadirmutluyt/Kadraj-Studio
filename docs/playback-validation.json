@@ -1,0 +1,49 @@
+{
+  "date": "2026-11-27",
+  "approach": "One monotonic timeline clock, one reusable video element and lazy HTMLAudioElement instances for active sound clips. Existing WebGL effects and subtitle drawing reused. No FFmpeg preview rendering.",
+  "whyNotWebAudio": "Current controls need linear gain 0..1, pause and seek. HTMLMediaElement reuses native decoding and volume without decoded whole-file AudioBuffers or an AudioContext graph. Web Audio remains an option for future mixing; no sample-accurate sync is claimed.",
+  "bounds": {
+    "simultaneousVideo": 1,
+    "simultaneousAudio": 16,
+    "sourceResyncThresholdSeconds": 0.12,
+    "subtitleUpdatesMaxPerSecond": 30,
+    "parentUIUpdatesMaxPerSecond": 10
+  },
+  "readiness": "Clock waits while media is loading/seeking. New source frame remains hidden until ready. Large source-time drift is corrected by seek. Hidden document pauses playback. Sequence edits pause/recreate media resources and resume only if previously playing.",
+  "measured": {
+    "environment": "Windows installed Edge headless, test-generated 108x192 H264/AAC clips and WAV, not native WebView2",
+    "jsHeapAfterGcBytes": 5351132,
+    "edgeProcessTreePeakWorkingSetBytes": 1019650048,
+    "edgeProcessTreeCpuSeconds": 4.21875,
+    "measurementElapsedSeconds": 4.323759,
+    "seekCount": 20,
+    "notes": "Short integration run, includes browser processes and test overhead. Not an app-only RAM measurement or long-video leak proof."
+  },
+  "tested": [
+    "two sequential videos with distinct decoded pixel colors",
+    "trim source offset",
+    "seek between clips and into gap",
+    "video plus two concurrent audio clips",
+    "media element gain values",
+    "pause/end stop audio",
+    "subtitle canvas follows timeline time",
+    "rapid seeks",
+    "sequence JSON reload and edit",
+    "legacy timeline regressions",
+    "unit clock and overlapping-video rejection",
+    "Rust storage tests",
+    "previous/next sequence restoration while playing preserves playback and gain"
+  ],
+  "notVerified": [
+    "native Windows WebView2 interactive run",
+    "speaker-output loudness measurement",
+    "long-duration playback drift benchmark",
+    "sample-accurate audio mixing"
+  ],
+  "limits": [
+    "No overlapping video layers; explicit error",
+    "Codecs must be supported by installed WebView2; decoding errors shown",
+    "Clip changes may show brief loading gap; no seamless-cut guarantee",
+    "Multi-clip MP4 export remains disabled; existing single-video export preserved"
+  ]
+}
