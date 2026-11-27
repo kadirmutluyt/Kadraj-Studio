@@ -11,3 +11,52 @@ test-output/
 *.log
 
 projects/
+
+# Credentials and machine-local configuration
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+credentials*.json
+secrets*.json
+
+# Personal media and model weights (tests generate fixtures locally)
+*.mp4
+*.mov
+*.mkv
+*.avi
+*.webm
+*.m4v
+*.mp3
+*.wav
+*.m4a
+*.aac
+*.flac
+*.ogg
+models/
+*.safetensors
+*.pt
+*.pth
+*.onnx
+*.bin
+
+# Local projects, temporary files and generated packages
+*.kadraj.json
+*.bak
+*.tmp
+*.temp
+tmp/
+temp/
+.pytest_cache/
+.mypy_cache/
+coverage/
+build/
+target/
+out/
+*.exe
+*.msi
+*.msix
+*.pdb
+*.zip
