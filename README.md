@@ -5,7 +5,7 @@ Windows 10/11 için yerel Türkçe altyazı ve video düzenleyicisi. React + Typ
 ## Dallar ve mevcut kapsam
 
 - `codex/multitrack-foundation`: güncel geliştirme dalı; çoklu medya düzenleme ve ortak zaman ekseninde gerçek zamanlı önizleme dahil.
-- `master`: önceki tek video/altyazı editörü temelinin yedek dalı; yerel `main` üzerindeki `5558d0f` temelinden oluşturulur. Çok kanallı geliştirmeler bu dala birleştirilmemiştir. Mevcut uzak `main` değiştirilmez.
+- `main`: mevcut temel dal; tek video/altyazı editörü geliştirmelerini içerir (`5558d0f`). Çok kanallı geliştirmeler bu dala birleştirilmemiştir. GitHub yedeği `main` ve `codex/multitrack-foundation` dallarında tutulur.
 
 **Birleşik çok klipli MP4 export henüz uygulanmadı.** Timeline'da trim/split, taşıma, ek ses veya birden fazla kliple yapılan kurgu kaydedilir ve önizlenir; bu kurgu tek video export motoruna verilmez. Bu durumda MP4 ve mevcut arayüzdeki SRT/ASS export düğmeleri pasiftir. Tek video akışındaki MP4/SRT/ASS export korunur. Çok kanallı projelerde otomatik altyazı üretimi/metin eşleştirme de henüz etkin değildir.
 
