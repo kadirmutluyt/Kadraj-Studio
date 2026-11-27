@@ -7,7 +7,7 @@ Windows 10/11 için yerel Türkçe altyazı ve video düzenleyicisi. React + Typ
 - `codex/multitrack-foundation`: güncel geliştirme dalı; çoklu medya düzenleme ve ortak zaman ekseninde gerçek zamanlı önizleme dahil.
 - `main`: mevcut temel dal; tek video/altyazı editörü geliştirmelerini içerir (`5558d0f`). Çok kanallı geliştirmeler bu dala birleştirilmemiştir. GitHub yedeği `main` ve `codex/multitrack-foundation` dallarında tutulur.
 
-**Birleşik çok klipli MP4 export henüz uygulanmadı.** Timeline'da trim/split, taşıma, ek ses veya birden fazla kliple yapılan kurgu kaydedilir ve önizlenir; bu kurgu tek video export motoruna verilmez. Bu durumda MP4 ve mevcut arayüzdeki SRT/ASS export düğmeleri pasiftir. Tek video akışındaki MP4/SRT/ASS export korunur. Çok kanallı projelerde otomatik altyazı üretimi/metin eşleştirme de henüz etkin değildir.
+**Birleşik çok klipli MP4 export:** toplam en fazla 16 video/ses klibi, tek eşzamanlı video, 1080×1920 ve sabit 30 FPS. Trim/split, boşluklar, klip ses seviyeleri, ortak timeline altyazıları ve efekt stack'i mevcut export penceresine bağlıdır. Üst işlem çubuğundan iptal edilebilir; eski çıktı yalnız doğrulanmış başarıda değiştirilir. Tek video eski export yolunu kullanır. Çoklu modda SRT/ASS ve otomatik altyazı üretimi henüz etkin değildir.
 
 Dağıtılabilir sidecar/installer paketi hazır değildir. Önceden üretilmiş EXE güncel kaynakla aynı olmayabilir; geliştirme için aşağıdaki Tauri dev komutunu kullanın. Son geliştirmeler için production EXE/MSI oluşturulmadı.
 
@@ -52,7 +52,7 @@ Aktivasyon gerekmez. Python/npm/Rust sürümleri ilgili requirements lock dosyal
 2. Tek video modunda modeli indirin, Otomatik veya Metinle Eşleştir'i çalıştırın. Tahmini zamanları kontrol edin; zamanlanmamış kelimeler raporda/projede korunur.
 3. Altyazı metnini, gruplamayı, zamanları, stil/animasyonları düzenleyin. Efektleri ayrı stack'te ayarlayın. Kullanıcı preset'leri ve proje `projects/` altında yerel saklanır; video yollarının erişilebilir kalması gerekir.
 4. Desteklenen tek video akışında sağ üstteki **Dışa Aktar**: MP4, H.264/AAC, 1080×1920, CRF 20, kaynağa göre FPS. Siyah dolgu tüm görüntüyü korur; merkezden kırp kenarları keser. Önizleme kalite ayarı export kalitesini değiştirmez. SRT/ASS düğmeleri altyazı araçlarındadır.
-5. Trim/split veya çoklu medya kurgusunu proje olarak kaydedebilirsiniz; **bu kurgunun birleşik MP4 çıktısı henüz yoktur**. Önizleme desteği export desteği anlamına gelmez.
+5. Trim/split veya çoklu medya kurgusunu proje olarak kaydedebilirsiniz; **bu kurgu için MP4 export toplam 16 kliple sınırlıdır**. Üst üste video katmanları açık hata verir.
 
 ## Testler
 

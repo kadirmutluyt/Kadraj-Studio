@@ -39,6 +39,8 @@ def ffmpeg(args, duration, emit, cwd=None):
     (Path(__file__).resolve().parent.parent/'.cache').mkdir(exist_ok=True)
     with tempfile.TemporaryFile(dir=cwd or Path(__file__).resolve().parent.parent/'.cache') as err:
         p = subprocess.Popen([executable('ffmpeg'), '-hide_banner', '-nostdin', '-y', '-threads', '2', '-filter_threads', '2', *args, '-progress', 'pipe:1', '-nostats'], stdout=subprocess.PIPE, stderr=err, text=True, encoding='utf-8', errors='replace', cwd=cwd, creationflags=FLAGS)
+        from engine.cancellation import watch, check
+        stop, watcher = watch(p)
         try:
             metrics = {}
             for line in p.stdout:
@@ -59,12 +61,16 @@ def ffmpeg(args, duration, emit, cwd=None):
                            processedSeconds=seconds, totalSeconds=duration,
                            fps=fps, speed=speed, frame=metrics.get('frame'))
                     metrics = {}
-            if p.wait():
+            status = p.wait()
+            check()
+            if status:
                 err.seek(0, 2)
                 size = err.tell()
                 err.seek(max(0, size-6000))
                 raise RuntimeError(err.read().decode('utf-8', errors='replace'))
         finally:
+            stop.set()
+            watcher.join()
             p.stdout.close()
             if p.poll() is None:
                 p.kill()
@@ -124,6 +130,8 @@ def export(path, output, cues, raw, kind, emit, effects=None):
         report(emit, 'verifying', 'Çıktı dosyası doğrulanıyor')
         size = verify_output(staged, kind, meta)
         report(emit, 'saving', 'Doğrulanan çıktı kaydediliyor')
+        from engine.cancellation import check
+        check()
         os.replace(staged, target)
         if not target.is_file() or target.stat().st_size != size:
             raise RuntimeError('Kaydedilen çıktı dosyası doğrulanamadı')

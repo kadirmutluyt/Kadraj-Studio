@@ -65,7 +65,7 @@ export default function App() {
   const multi=!!doc.sequence&&!supportsLegacyPlayback(doc.sequence,projectSource);
   const duration=Math.max(media?.duration??0,...cues.map(c=>c.end),...sequence.clips.map(c=>c.timelineStart+c.duration),20)+(multi?10:0);
   useEffect(()=>{if(multi){video.current?.pause();setPlaying(false);}},[multi]);
-  const timing=useMemo(()=>auditDocument(doc,media?.duration),[doc,media?.duration]);
+  const timing=useMemo(()=>auditDocument(doc,multi?Math.max(0,...sequence.clips.map(c=>c.timelineStart+c.duration)):media?.duration),[doc,media?.duration,multi,sequence]);
   const [styleScope,setStyleScope]=useState<'all'|'selected'>('all');
   const [safeArea,setSafeArea]=useState(true);
   const baseStyle=useMemo(()=>({...yellow,...doc.defaultStyle}) as SubtitleStyle,[doc.defaultStyle]);
@@ -184,7 +184,8 @@ export default function App() {
     }
   }
   async function exportFile(kind: 'mp4' | 'srt' | 'ass') {
-    if (!media || multi) return;
+    if (multi && kind!=='mp4' || !multi&&!media) return;
+    if(multi&&(sequence.clips.length===0||sequence.clips.length>16)){tasks.notify('error','Birleşik MP4 için toplam 1–16 video/ses klibi gerekir.');return;}
     if (cues.length&&!canExportAlignment(alignment, script)) { tasks.notify('warning','Metni yeniden eşleştirin; geçerli bir altyazı sonucu bulunmuyor.'); return; }
     const invalid=timing.issues.filter(i=>!i.repaired);
     if(!timing.valid.length&&(kind!=='mp4'||cues.length>0)){tasks.notify('error','Dışa aktarılabilecek geçerli altyazı yok. İşaretli blokları düzeltin.');return;}
@@ -195,7 +196,7 @@ export default function App() {
     const ctx=document.createElement('canvas').getContext('2d');
     if(document.fonts)await document.fonts.ready;
     const rendered=timing.valid.map(c=>({...c,layout:ctx?layoutSubtitle(ctx,c.text,validStyle({...baseStyle,...c.style})):undefined}));
-    await task({ action: 'export', path: media.path, output, cues:rendered, settings: {...preset,subtitleStyle:baseStyle}, kind, effects });
+    await task({ action: 'export', path: media?.path, ...(multi?{sequence}:{}), output, cues:rendered, settings: {...preset,subtitleStyle:baseStyle}, kind, effects });
   }
   const liveSettings=useMemo(()=>({effects,quality,fit:preset.fit}),[effects,quality,preset.fit]);
   function changeEffects(next:Effect[]) { setEffects(next); }
@@ -219,7 +220,7 @@ export default function App() {
     setAssetErrors({});setMedia(undefined);setPosition(0);setPlaying(false);setProjectSource(project.media?.path);
     setHistory({past:[],present:project.document,future:[]});setPreset(project.settings as unknown as Preset);setEffects(project.effects as Effect[]);setScript(project.script);setAlignment(project.alignment as AlignmentResult|undefined);setSelectedId(undefined);
     if(project.document.sequence)await checkAssets(project.document.sequence.assets);
-    if(project.document.sequence&&!supportsLegacyPlayback(project.document.sequence,project.media?.path)){tasks.notify('warning','Çok kanallı kurgu yüklendi. Birleşik MP4 çıktısı henüz desteklenmiyor.');return;}
+    if(project.document.sequence&&!supportsLegacyPlayback(project.document.sequence,project.media?.path)){tasks.notify('warning','Çok kanallı kurgu yüklendi. MP4: 30 FPS, toplam en fazla 16 klip.');return;}
     if(project.media){const result=await task<Media>({action:'import',path:project.media.path});if(result)setMedia(result);else tasks.notify('error','Proje düzenlemeleri yüklendi ancak kaynak video açılamadı. Kaynak yolu ve dosyayı kontrol edin.');}
   }
   const projectStore=useProject(projectSnapshot,restoreProject);
@@ -233,7 +234,7 @@ export default function App() {
   function applyStyle(value:SubtitleStyle){if(styleScope==='selected'&&selected)commit({...doc,cues:cues.map(c=>c.id===selected.id?{...c,style:{...value}}:c)},'style:'+selected.id);else commit({...doc,defaultStyle:{...value},cues:cues.map(c=>({...c,style:undefined}))},'style:all');}
 
   return <main style={{ '--left-width': `${leftWidth}px`, '--right-width': `${rightWidth}px`, '--timeline-height': `${timelineHeight}px` } as CSSProperties}>
-    <header><div className="brand">K<span>▧</span></div><div><h1>Kadraj Studio</h1><p>YEREL ALTYAZI ATÖLYESİ</p></div><div className="project-actions"><small role="status">{projectStore.saveState}</small><button disabled={busy} onClick={()=>void safely(openProject)}>Proje aç</button><button disabled={busy} onClick={()=>void safely(saveProjectCopy)}>Farklı kaydet</button><button disabled={busy||!history.past.length} onClick={undo}>↶</button><button disabled={busy||!history.future.length} onClick={redo}>↷</button></div><span className="privacy">● Videolarınız cihazınızda kalır</span><button className="primary editor-export" disabled={busy||multi||!media||(cues.length>0&&!canExportAlignment(alignment,script))} onClick={()=>setExportOpen(true)}>Dışa Aktar</button></header>
+    <header><div className="brand">K<span>▧</span></div><div><h1>Kadraj Studio</h1><p>YEREL ALTYAZI ATÖLYESİ</p></div><div className="project-actions"><small role="status">{projectStore.saveState}</small><button disabled={busy} onClick={()=>void safely(openProject)}>Proje aç</button><button disabled={busy} onClick={()=>void safely(saveProjectCopy)}>Farklı kaydet</button><button disabled={busy||!history.past.length} onClick={undo}>↶</button><button disabled={busy||!history.future.length} onClick={redo}>↷</button></div><span className="privacy">● Videolarınız cihazınızda kalır</span><button className="primary editor-export" disabled={busy||(!multi&&!media)||(multi&&!sequence.clips.length)||(cues.length>0&&!canExportAlignment(alignment,script))} onClick={()=>setExportOpen(true)}>Dışa Aktar</button></header>
     {!isTauri() && <aside className="error">Tarayıcı görünümü. Dosya ve motor işlemleri için <code>npm run tauri dev</code> kullanın.</aside>}
     {projectStore.failed&&isTauri()&&<aside className="error">Yerel proje yükleniyor veya kayıt okunamadı. Hata bildirimi varsa veriyi kontrol edin. <button onClick={()=>void safely(async()=>{if(await confirm('Mevcut düzenlemelerle yeni otomatik kayıt başlatılsın mı? Önceki dosya yedeklenir.'))projectStore.enable();})}>Bu düzenlemelerle kayda devam et</button></aside>}
     {projectStore.loading&&isTauri()&&<div className="project-loading" role="status">Yerel proje yükleniyor…</div>}
@@ -291,7 +292,7 @@ export default function App() {
       {!!doc.importWarnings?.length&&<details className="alignment-notice"><summary>⚠ {doc.importWarnings.length} kelime zamanlaması kontrol gerektiriyor</summary>{doc.importWarnings.slice(0,100).map((w,i)=><p key={i}>{w}</p>)}</details>}
       <SubtitleTimeline document={timelineDraft??editDoc} duration={duration} position={position} playing={playing} selected={selectedId} disabled={engineBusy} onSelect={selectCue} onSeek={seekTime} onGesture={timelineGesture} onPreview={setTimelineDraft} onCommit={next=>commit(next)} onError={message=>tasks.notify('warning',message)}/>
     </section>
-    {exportOpen&&media&&<ExportDialog media={media} fit={preset.fit} busy={busy} onFit={fit=>setPreset(p=>({...p,fit}))} onClose={()=>setExportOpen(false)} onExport={()=>{setExportOpen(false);void safely(()=>exportFile('mp4'));}}/>}
+    {exportOpen&&(media||multi)&&<ExportDialog media={multi?{fps:30}:media!} sequenceClips={multi?sequence.clips.length:undefined} fit={preset.fit} busy={busy} onFit={fit=>setPreset(p=>({...p,fit}))} onClose={()=>setExportOpen(false)} onExport={()=>{setExportOpen(false);void safely(()=>exportFile('mp4'));}}/>}
     <TaskCenter/>
   </main>;
 }

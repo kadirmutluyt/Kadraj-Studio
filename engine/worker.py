@@ -53,7 +53,13 @@ def main():
         from engine.effects import preset_file
         result = preset_file(request['path'], request['effects'] if action == 'save_effects' else None)
     elif action == 'export':
-        result = export(request['path'], request['output'], request['cues'], request['settings'], request['kind'], progress, request.get('effects', []))
+        from engine.cancellation import configure
+        configure(request.get('cancelPath'))
+        if request.get('sequence') is not None:
+            from engine.sequence_export import export_sequence
+            result = export_sequence(request['sequence'], request['output'], request['cues'], request['settings'], progress, request.get('effects', []))
+        else:
+            result = export(request['path'], request['output'], request['cues'], request['settings'], request['kind'], progress, request.get('effects', []))
     else:
         raise ValueError('Bilinmeyen işlem')
     send('result', data=result)

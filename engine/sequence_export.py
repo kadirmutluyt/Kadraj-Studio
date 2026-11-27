@@ -1,6 +1,6 @@
 """Bounded multi-clip export foundation. Seconds use the editor's half-open intervals.
 
-Not exposed in the UI until task cancellation and native integration are complete.
+Used by the export worker for sequence payloads; legacy export remains separate.
 """
 import json
 import math
@@ -108,5 +108,7 @@ def export_sequence(sequence, output, cues, raw, emit, effects=None):
         ffmpeg([*args,'-filter_complex_threads','2','-filter_complex_script','graph.txt','-map','[picture]','-map','[audio]','-t',str(duration),'-c:v','libx264','-threads:v','2','-preset','fast','-crf','20','-pix_fmt','yuv420p','-c:a','aac','-b:a','192k','-movflags','+faststart',str(staged)],duration,emit,cwd=work)
         size = verify_output(staged,'mp4',{'duration':duration,'hasAudio':True})
         report(emit,'saving','Doğrulanan çıktı kaydediliyor')
+        from engine.cancellation import check
+        check()
         os.replace(staged,target)
     return dict(path=str(target),sizeBytes=size,verified=True,kind='mp4')

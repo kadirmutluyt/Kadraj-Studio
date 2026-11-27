@@ -30,3 +30,6 @@ window.checkFullscreen=async()=>{
  if(document.fullscreenElement!==stage||document.querySelector('video').controls)throw Error('Fullscreen controls regression');
  await document.exitFullscreen();return 'passed';
 };
+
+window.nativeExport=request=>invoke('engine',{request});
+window.nativeCancel=taskId=>invoke('cancel_export',{taskId});

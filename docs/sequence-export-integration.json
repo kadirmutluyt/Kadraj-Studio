@@ -1,0 +1,30 @@
+{
+  "status": "UI and worker integrated; native bridge export/cancel verified",
+  "limits": {
+    "totalVideoAndAudioClips": 16,
+    "fps": 30,
+    "resolution": "1080x1920",
+    "concurrentVideo": 1
+  },
+  "checks": {
+    "python": 19,
+    "typescript": 54,
+    "rust": 3,
+    "reactBuild": "passed",
+    "native": "Real Tauri/WebView2 invoke through test harness; 30 second MP4 verified and cancellation preserved previous bytes",
+    "realMedia": "Two mixed-resolution/FPS videos, split/trim, gaps, video sound plus trimmed music, FFT and silence checks, missing file protection, same-name successful replacement",
+    "style": "Sequence render with Fade, estimated Turkish word timestamps, vignette and dust; yellow subtitle pixels verified"
+  },
+  "performance": {
+    "durationSeconds": 30,
+    "wallSeconds": 14.84551780000038,
+    "peakWorkerTreeWorkingSetBytes": 454512640
+  },
+  "measurementScope": "Windows worker plus FFmpeg sampled working set every 100ms, excludes application/WebView; 30s synthetic testsrc; not a long-run leak guarantee",
+  "remainingValidation": [
+    "Full editor native file-picker/button flow not automated; test invokes same native bridge",
+    "All four animations tested in legacy renderer; sequence-specific test covers Fade only",
+    "No complete preview-versus-sequence-export pixel comparison matrix"
+  ],
+  "cancellation": "Cooperative local marker; watcher kills FFmpeg and waits for Python cleanup; worker exits. Late cancellation after atomic commit may finish successfully. Forced application termination is outside this cancellation guarantee."
+}

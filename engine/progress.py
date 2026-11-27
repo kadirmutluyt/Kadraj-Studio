@@ -32,6 +32,8 @@ class Reporter:
 
 
 def error_info(action, error):
+    if type(error).__name__ == 'ExportCancelled':
+        return dict(code='cancelled', summary='Dışa aktarma iptal edildi.', detail='Geçici çıktı temizlendi.')
     summaries = {'download': 'Model indirilemedi veya doğrulanamadı. İnternet bağlantısını ve disk alanını kontrol edin.',
                  'export': 'Çıktı kaydedilemedi. Hedef klasörü ve dosya erişimini kontrol edin.',
                  'import': 'Video açılamadı veya önizlemesi hazırlanamadı.',

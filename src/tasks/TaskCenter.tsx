@@ -1,3 +1,4 @@
+import {invoke} from '@tauri-apps/api/core';
 import { useEffect, useSyncExternalStore } from 'react';
 import { tasks, openOutput } from './runtime';
 import type { Notice, Task } from './store';
@@ -27,7 +28,7 @@ export function ActiveTask() {
   const state = useSyncExternalStore(tasks.subscribe,tasks.getSnapshot);
   const task = state.tasks.find(t=>t.id===state.activeId);
   if (!task) return null;
-  return <div className="active-task" role="status" aria-live="polite"><strong>{task.name}</strong><ProgressBar task={task}/><span>{task.message}</span></div>;
+  return <div className="active-task" role="status" aria-live="polite"><strong>{task.name}</strong><ProgressBar task={task}/><span>{task.message}</span>{task.type==='export'&&<button onClick={()=>void invoke('cancel_export',{taskId:task.id}).catch(e=>tasks.reportError(e))}>İptal et</button>}</div>;
 }
 export function TaskCenter() {
   const state = useSyncExternalStore(tasks.subscribe,tasks.getSnapshot);

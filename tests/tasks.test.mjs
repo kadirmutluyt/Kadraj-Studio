@@ -109,3 +109,11 @@ test('alignment publishes exactly one count summary including unassigned results
   assert.equal(notices.length,1);assert.equal(notices[0].message,`${failed?0:20} kelime güvenilir, ${failed?0:3} kelime tahmini, 2 kelime zamanlanamadı`);
  }
 });
+
+test('export cancellation unlocks manager without success notification',async()=>{
+ const manager=fixture(async()=>{throw {code:'cancelled',summary:'İptal edildi',detail:''};});
+ await manager.run({action:'export',kind:'mp4'});
+ assert.equal(manager.getSnapshot().tasks[0].status,'cancelled');
+ assert.equal(manager.getSnapshot().activeId,null);
+ assert.equal(manager.getSnapshot().notices[0].kind,'info');
+});

@@ -134,8 +134,8 @@ export class TaskManager {
       return value;
     } catch (value) {
       const error = taskError(value);
-      this.update(id,{status:'failed',endedAt:this.now(),progress:null,stage:'failed',message:error.summary,error},true);
-      this.notify('error',error.summary,`${id}:terminal`,id);
+      this.update(id,{status:error.code==='cancelled'?'cancelled':'failed',endedAt:this.now(),progress:null,stage:error.code==='cancelled'?'cancelled':'failed',message:error.summary,error},true);
+      this.notify(error.code==='cancelled'?'info':'error',error.summary,`${id}:terminal`,id);
       return undefined;
     } finally {
       this.state = { ...this.state, activeId:null }; this.publish(true);

@@ -1,0 +1,16 @@
+import {spawnSync} from 'node:child_process';
+import {mkdir,writeFile,readFile} from 'node:fs/promises';
+import {resolve} from 'node:path';
+const folder=resolve('test-output/sequence-native');await mkdir(folder,{recursive:true});
+const source=folder+'/source.mp4';
+const gen=spawnSync('ffmpeg',['-v','error','-y','-f','lavfi','-i','testsrc2=s=160x90:r=24:d=15','-f','lavfi','-i','sine=frequency=440:duration=15','-c:v','libx264','-c:a','aac',source],{windowsHide:true});if(gen.status)throw Error(String(gen.stderr));
+const page=(await(await fetch('http://127.0.0.1:9229/json')).json()).find(p=>p.url.includes('trim-native'));
+const ws=new WebSocket(page.webSocketDebuggerUrl);await new Promise(r=>ws.onopen=r);let id=0;const pending=new Map();ws.onmessage=e=>{const v=JSON.parse(e.data);if(pending.has(v.id)){pending.get(v.id)(v);pending.delete(v.id);}};
+const send=expression=>new Promise(r=>{const key=++id;pending.set(key,r);ws.send(JSON.stringify({id:key,method:'Runtime.evaluate',params:{expression,awaitPromise:true,returnByValue:true}}));});
+const sequence={version:1,assets:[{id:'v',path:source,kind:'video',duration:15}],tracks:[{id:'v',kind:'video'}],clips:[0,1].map((i)=>({id:String(i),assetId:'v',trackId:'v',timelineStart:i*15,sourceStart:0,sourceEnd:15,duration:15,volume:.3}))};
+const request={action:'export',taskId:'native-sequence',sequence,output:folder+'/output.mp4',kind:'mp4',cues:[],settings:{},effects:[]};
+const start=performance.now();const result=await send(`window.nativeExport(${JSON.stringify(request)})`);if(result.result.exceptionDetails)throw Error(JSON.stringify(result));
+const renderSeconds=(performance.now()-start)/1000;const original=await readFile(request.output);
+request.taskId='native-cancel';const active=send(`window.nativeExport(${JSON.stringify(request)})`);await new Promise(r=>setTimeout(r,700));await send(`window.nativeCancel('native-cancel')`);const cancelled=await active;
+if(!cancelled.result.exceptionDetails)throw Error('Cancellation did not reject');if(!original.equals(await readFile(request.output)))throw Error('Cancellation replaced output');
+const report={renderSeconds,result:result.result.result.value,cancelled:cancelled.result.exceptionDetails};await writeFile(folder+'/native-report.json',JSON.stringify(report,null,2));console.log(JSON.stringify(report));ws.close();

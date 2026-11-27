@@ -33,6 +33,33 @@ class SequenceExportTests(unittest.TestCase):
    bad=copy.deepcopy(s);bad['clips'][2]['timelineStart']=.3
    with self.assertRaises(ValueError):plan(bad)
    bad=copy.deepcopy(s);bad['assets'][0]['path']=str(p/'missing.mp4')
+   # Export through the same JSON-lines worker used by Tauri.
+   import sys
+   from engine.progress import Reporter
+   from tests.test_effects import effect
+   events=[]
+   cue=dict(start=.7,end=1.1,text='Muçi gol!',words=[dict(text='Muçi',start=.7,end=.9,estimated=True),dict(text='gol!',start=.9,end=1.1)])
+   export_sequence(s,out,[cue],{'subtitleStyle':{'animation':'fade','animationDuration':.15}},Reporter(lambda kind,**data:events.append(data)),[effect('vignette'),effect('floating_dust',1)])
+   self.assertTrue(any(e.get('stage')=='rendering' and e.get('processedSeconds',0)>0 for e in events))
+   frame=run(['-ss','0.95','-i',str(out),'-vf','scale=270:480','-frames:v','1','-f','rawvideo','-pix_fmt','rgb24','pipe:1'])
+   pixels=np.frombuffer(frame,dtype=np.uint8).reshape(-1,3)
+   self.assertGreater(np.sum((pixels[:,0]>150)&(pixels[:,1]>120)&(pixels[:,2]<100)),5)
+   request=dict(action='export',sequence=s,output=str(out),cues=[],settings={},kind='mp4',taskId='regression',cancelPath=str(p/'cancel'))
+   previous=out.read_bytes()
+   worker=subprocess.Popen([sys.executable,'engine/worker.py'],stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,encoding='utf-8',creationflags=FLAGS)
+   worker.stdin.write(json.dumps(request)+'\n');worker.stdin.close()
+   messages=[]
+   for line in worker.stdout:
+    event=json.loads(line);messages.append(event)
+    if event.get('stage')=='rendering':(p/'cancel').touch()
+   worker.wait(timeout=30);worker.stdout.close();worker.stderr.close()
+   self.assertEqual(messages[-1]['error']['code'],'cancelled')
+   self.assertFalse(list(p.glob('kadraj-sequence-*')))
+   self.assertEqual(previous,out.read_bytes())
+   (p/'cancel').unlink()
+   completed=subprocess.run([sys.executable,'engine/worker.py'],input=json.dumps(request)+'\n',capture_output=True,text=True,encoding='utf-8',creationflags=FLAGS,timeout=60)
+   self.assertEqual(completed.returncode,0,completed.stderr)
+   self.assertTrue(json.loads(completed.stdout.splitlines()[-1])['data']['verified'])
    previous=out.read_bytes()
    with self.assertRaises(FileNotFoundError):export_sequence(bad,out,[],{},lambda *a:None)
    self.assertEqual(previous,out.read_bytes())
