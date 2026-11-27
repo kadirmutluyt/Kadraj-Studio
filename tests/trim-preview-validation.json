@@ -1,0 +1,35 @@
+{
+  "baselineCommit": "1165e67",
+  "branch": "codex/multitrack-foundation",
+  "source": "muci torpil.mp4",
+  "sourceDurationSeconds": 21.78,
+  "environment": "Windows, real Tauri development WebView2 using native engine import and asset protocol",
+  "baseline": {
+    "originalAccessible": "Passed. The user's exact missing-path error did not recur in the clean development session.",
+    "sourceSwitch": "Before trim and after undo: generated full-video proxy. After trim and redo: original source URL.",
+    "controlledFailure": "Renaming only a workspace copy after import reproduced preview loss on right trim: MEDIA_ELEMENT_ERROR Format error. Original user video was not modified."
+  },
+  "referenceComparison": {
+    "unchanged": ["assetId=source", "asset.path/sourcePath", "sourceStart=0", "timelineStart=0"],
+    "rightTrim": {"sourceEndBefore": 21.78, "sourceEndAfter": 19.78, "durationBefore": 21.78, "durationAfter": 19.78},
+    "undo": "Restores original values and proxy URL",
+    "leftTrim": {"sourceStart": 1, "timelineStart": 1},
+    "splitRight": {"sourceStart": 5, "timelineStart": 5, "sourceEndAfterTrim": 18.78}
+  },
+  "fix": "Reuse the already prepared, same-timebase preview of the imported source in SequencePlayer. Keep persisted source references and other library asset URLs unchanged.",
+  "validation": {
+    "nativeRealFile": "Passed before/right trim/seek/undo/redo/left trim/split then trim; proxy URL unchanged, no media errors; source seek times 2, 2, 6 seconds verified.",
+    "nativeMissingCopy": "Same seven stages passed after deliberately making the workspace source copy unavailable; copy restored afterwards.",
+    "nativeScope": "Native regression harness drives actual production trim/split model and player, not editor mouse input. Separate Edge timeline tests cover real pointer/keyboard interactions.",
+    "unitTests": "53 passed",
+    "reactBuild": "npm run build passed",
+    "edgeTimeline": "Passed media drops, move, both trim handles, split, delete, undo/redo, seek, zoom, save/reopen, 10000 clip DOM bounds.",
+    "edgePlayback": "Passed consecutive clips, trim offsets, subtitle sync, audio gain, gap clearing, pause/end, 20 rapid seeks, reload/edit."
+  },
+  "limits": [
+    "The reason the original source was inaccessible in the user's earlier app session is unconfirmed.",
+    "Reopened projects without a runtime proxy still require their original source files.",
+    "No export behavior or engine code changed. No production EXE/MSI generated."
+  ],
+  "localEvidence": "test-output/trim-native/{before,missing-before,after,missing-after}.json"
+}
