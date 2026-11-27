@@ -1,0 +1,40 @@
+{
+  "stage": "Dynamic channel editing only",
+  "implemented": [
+    "Video/audio channel buttons",
+    "Asset drop at top/bottom 6px channel edge creates automatic channel",
+    "Pointer clip transfer between compatible channels",
+    "Pointer edge insertion as one history action",
+    "Channel ordering arrows",
+    "Only empty automatic channels cleaned after transfer/delete",
+    "Legacy JSON/project schema remains version 1 with optional automatic field"
+  ],
+  "limits": [
+    "No simultaneous video compositor; unsupported overlaps rejected",
+    "No image media import or transforms",
+    "Export still at most 16 total clips; all input decoders currently opened together",
+    "Existing 128-track/10000-asset/clip validation budgets unchanged",
+    "No thumbnail or waveform subsystem added"
+  ],
+  "next": [
+    "Layer transforms and image duration in model",
+    "Actual layered preview and export with visual regression",
+    "Bounded batch/segment renderer before lifting export clip cap"
+  ],
+  "tests": {
+    "typescript": 57,
+    "python": 9,
+    "build": "passed",
+    "edgePointer": "automatic video channel creation, undo redo reopen; existing media drop and timing interactions passed",
+    "edgePlayback": "real generated MP4/WAV playback suite passed"
+  },
+  "performance": {
+    "modelTransferWithJSONRoundtripMilliseconds": {
+      "20": 0.68,
+      "50": 0.3,
+      "100": 0.69
+    },
+    "timelineJsHeapAfterGcBytes": 6580596,
+    "note": "Short model/Edge test, not sustained application RAM/CPU benchmark; timeline process sampling happened after gestures and gave no usable CPU/RAM result"
+  }
+}

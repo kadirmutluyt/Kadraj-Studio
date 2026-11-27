@@ -4,7 +4,7 @@
 export type MediaKind='video'|'audio';
 export type TrackKind=MediaKind|'subtitle';
 export interface Asset {id:string;path:string;kind:MediaKind;duration:number}
-export interface Track {id:string;kind:TrackKind;name:string}
+export interface Track {id:string;kind:TrackKind;name:string;automatic?:boolean}
 export interface Clip {id:string;trackId:string;assetId:string;timelineStart:number;sourceStart:number;sourceEnd:number;duration:number;volume:number}
 export interface Sequence {version:1;assets:Asset[];tracks:Track[];clips:Clip[]}
 const finite=(n:unknown):n is number=>typeof n==='number'&&Number.isFinite(n);
@@ -41,7 +41,7 @@ export function moveClip(s:Sequence,id:string,timelineStart:number,trackId?:stri
 /** Trim changes the source edge and corresponding timeline edge; no implicit ripple. */
 export function trimClip(s:Sequence,id:string,edge:'start'|'end',sourceTime:number){return update(s,id,c=>edge==='start'?{...c,sourceStart:sourceTime,timelineStart:c.timelineStart+sourceTime-c.sourceStart,duration:c.sourceEnd-sourceTime}:{...c,sourceEnd:sourceTime,duration:sourceTime-c.sourceStart});}
 export function volumeClip(s:Sequence,id:string,volume:number){return update(s,id,c=>({...c,volume}));}
-export function deleteClip(s:Sequence,id:string){return validateSequence({...s,clips:s.clips.filter(c=>c.id!==id)});}
+export function deleteClip(s:Sequence,id:string){const clips=s.clips.filter(c=>c.id!==id);return validateSequence({...s,clips,tracks:s.tracks.filter(t=>!t.automatic||t.kind==='subtitle'||clips.some(c=>c.trackId===t.id))});}
 export function splitClip(s:Sequence,id:string,time:number,rightId=crypto.randomUUID()):Sequence {
  const c=s.clips.find(c=>c.id===id);if(!c||!finite(time)||time<=c.timelineStart||time>=c.timelineStart+c.duration)throw Error('Bölme noktası klibin içinde olmalı.');
  const offset=time-c.timelineStart,source=c.sourceStart+offset;

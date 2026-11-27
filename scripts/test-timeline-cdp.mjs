@@ -73,6 +73,20 @@ export async function testTimeline(send){
  await read('window.setDuration(20)');await settle();
  await read("Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='Sığdır').click()");await settle();
  assert.ok(await read("Math.abs(document.querySelector('.timeline-content').getBoundingClientRect().width-document.querySelector('.timeline-viewport').clientWidth)<2"),'20 second fit');
+ // Real pointer drag into a channel insertion edge creates one undoable track.
+ const channelBefore=await read('window.ui.h.present.sequence.tracks.length');
+ mb=await mediaBox();
+ const edgeY=await read("document.querySelector('[data-track-type=video]').getBoundingClientRect().top+2");
+ await mouse('mousePressed',mb.x+mb.width/2,mb.y+30,{button:'left',clickCount:1});
+ await mouse('mouseMoved',mb.x+mb.width/2,edgeY,{buttons:1,button:'left'});await settle();
+ await mouse('mouseReleased',mb.x+mb.width/2,edgeY,{button:'left',clickCount:1});await settle();
+ assert.equal(await read('window.ui.h.present.sequence.tracks.length'),channelBefore+1,'automatic video track via pointer');
+ assert.ok(await read('window.ui.h.present.sequence.tracks.some(t=>t.automatic)'));
+ await send('Input.dispatchKeyEvent',{type:'keyDown',key:'z',code:'KeyZ',modifiers:2});await settle();
+ assert.equal(await read('window.ui.h.present.sequence.tracks.length'),channelBefore,'channel undo');
+ await send('Input.dispatchKeyEvent',{type:'keyDown',key:'y',code:'KeyY',modifiers:2});await settle();
+ assert.equal(await read('window.ui.h.present.sequence.tracks.length'),channelBefore+1,'channel redo');
+ await read('window.reopen()');await settle();assert.equal(await read('window.ui.h.present.sequence.tracks.length'),channelBefore+1);
  await read('window.stress()');await settle();
  assert.ok(await read("document.querySelectorAll('.timeline-clip').length<150"),'visible clips bounded for 10000 cues');
  await read("document.querySelector('.timeline-viewport').scrollLeft=1e9");await settle();
@@ -94,6 +108,6 @@ export async function testTimeline(send){
  assert.ok(await read("document.querySelector('.workspace').getBoundingClientRect().height>190"));
  assert.equal(await read('document.documentElement.scrollHeight<=640'),true);
  const editor=await send('Page.captureScreenshot',{format:'png'});await writeFile('test-output/timeline-ui/editor.png',Buffer.from(editor.data,'base64'));
- await read("window.runTests=()=>({status:'passed',checks:['three media drops','media move trim split delete','media undo redo reopen','10000 clips bounded DOM','long video end','playhead follow and manual override','wheel pan','Shift wheel','middle pan','clear selection','scrub','delete undo redo','seek','pointer anchored zoom','drag','both trim handles','bounds and collisions','undo redo','Escape rollback','supported export settings','export callback','960x640 editor layout']})");
+ await read("window.runTests=()=>({status:'passed',checks:['automatic video channel pointer drag','channel undo redo reopen','three media drops','media move trim split delete','media undo redo reopen','10000 clips bounded DOM','long video end','playhead follow and manual override','wheel pan','Shift wheel','middle pan','clear selection','scrub','delete undo redo','seek','pointer anchored zoom','drag','both trim handles','bounds and collisions','undo redo','Escape rollback','supported export settings','export callback','960x640 editor layout']})");
 
 }
