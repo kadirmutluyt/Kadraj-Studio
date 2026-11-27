@@ -6,13 +6,16 @@ import {LiveEffects} from '../effects/LiveEffects';
 import type {EditCue} from '../subtitles/document';
 import type {SubtitleStyle} from '../subtitles/style';
 import type {LiveSettings} from '../effects/live';
+import {PreviewVideo} from './PreviewVideo';
 const ignoreStatus=()=>{};
 export interface Transport {play:()=>void;pause:()=>void;seek:(time:number)=>void}
-interface Props {sequence:Sequence;transport:RefObject<Transport|null>;url:(path:string)=>string;onTime:(time:number)=>void;onPlaying:(playing:boolean)=>void;onError:(message:string)=>void;cues:EditCue[];base:SubtitleStyle;settings:LiveSettings}
+interface Props {sequence:Sequence;transport:RefObject<Transport|null>;url:(path:string)=>string;onTime:(time:number)=>void;onPlaying:(playing:boolean)=>void;onError:(message:string)=>void;cues:EditCue[];base:SubtitleStyle;settings:LiveSettings;previewVolume?:number}
 export function SequencePlayer(props:Props){
  const video=useRef<HTMLVideoElement>(null),latest=useRef(props);latest.current=props;
  const [time,setTime]=useState(0),[ready,setReady]=useState(false),[source,setSource]=useState(''),[error,setError]=useState('');
  const saved=useRef(0),resume=useRef(false);
+ const refreshVolume=useRef(()=>{});
+ useEffect(()=>{refreshVolume.current();},[props.previewVolume]);
  useEffect(()=>{
   const v=video.current!;let plan:ReturnType<typeof preparePlayback>;
   try{plan=preparePlayback(props.sequence);}catch(e){setError(String(e));latest.current.onPlaying(false);return;}
@@ -25,7 +28,7 @@ export function SequencePlayer(props:Props){
   const mediaError=()=>fail('Medya açılamadı. Dosya yolu veya WebView2 codec desteğini kontrol edin.');
   v.addEventListener('error',mediaError);
   function sync(el:HTMLMediaElement,item:Resolved[number],force:boolean){
-   el.volume=item.volume;
+   el.volume=item.volume*(latest.current.previewVolume??1);
    if(el.readyState<1)return false;
    if(!el.seeking&&(force||Math.abs(el.currentTime-item.sourceTime)>.12))el.currentTime=item.sourceTime;
    return !el.seeking&&el.readyState>=2&&Math.abs(el.currentTime-item.sourceTime)<=.15;
@@ -50,6 +53,7 @@ export function SequencePlayer(props:Props){
   function publish(now:number,force=false){if(force||now-lastUI>=33){lastUI=now;saved.current=clock.time;setTime(clock.time);if(force||now-lastParent>=100){lastParent=now;latest.current.onTime(clock.time);}}}
   function loop(now:number){if(disposed)return;const was=clock.playing;clock.tick(now,update());update();publish(now);if(was&&!clock.playing){stopAll();latest.current.onPlaying(false);publish(now,true);}if(clock.playing)raf=requestAnimationFrame(loop);}
   function refresh(){if(disposed)return;update();publish(performance.now(),true);}
+  refreshVolume.current=()=>{if(!disposed)update();};
   // Paused seeks also need to reveal the new frame after asynchronous decoding.
   for(const name of ['loadeddata','seeked','canplay'])v.addEventListener(name,refresh);
   props.transport.current={play(){setError('');clock.play(performance.now());latest.current.onPlaying(true);cancelAnimationFrame(raf);raf=requestAnimationFrame(loop);},pause(){clock.pause();stopAll();cancelAnimationFrame(raf);publish(performance.now(),true);latest.current.onPlaying(false);},seek(t){clock.seek(t);stopAll();setReady(false);update(true);publish(performance.now(),true);}};
@@ -57,7 +61,7 @@ export function SequencePlayer(props:Props){
   update(true);publish(performance.now(),true);latest.current.onPlaying(clock.playing);if(clock.playing)raf=requestAnimationFrame(loop);
   return()=>{resume.current=clock.playing;saved.current=clock.time;disposed=true;document.removeEventListener('visibilitychange',visibility);cancelAnimationFrame(raf);clock.pause();props.transport.current=null;v.removeEventListener('error',mediaError);for(const name of ['loadeddata','seeked','canplay'])v.removeEventListener(name,refresh);release(v);for(const el of audios.values()){el.removeEventListener('error',mediaError);release(el);}audios.clear();};
  },[props.sequence,props.transport]);
- return <><div style={{position:'absolute',inset:0,visibility:ready&&!error?'visible':'hidden'}}><video ref={video} crossOrigin="anonymous" preload="metadata" playsInline style={{width:'100%',height:'100%',objectFit:props.settings.fit==='crop'?'cover':'contain'}}/><LiveEffects video={video} source={source} settings={props.settings} onStatus={ignoreStatus}/></div>
+ return <><div style={{position:'absolute',inset:0,visibility:ready&&!error?'visible':'hidden'}}><PreviewVideo ref={video} crossOrigin="anonymous" preload="metadata" style={{width:'100%',height:'100%',objectFit:props.settings.fit==='crop'?'cover':'contain'}}/><LiveEffects video={video} source={source} settings={props.settings} onStatus={ignoreStatus}/></div>
  {(!ready||error)&&<div className="empty"><p>{error||'Boş alan / medya hazırlanıyor'}</p></div>}
  <SubtitleCanvas video={video} source="sequence" cues={props.cues} base={props.base} quality={props.settings.quality} timelineTime={time}/></>;
 }

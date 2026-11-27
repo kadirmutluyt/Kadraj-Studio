@@ -18,5 +18,7 @@ try{
  result=await running;
 }finally{if(moved)await rename(video+'.moved',video);}
 const trace=await send('Runtime.evaluate',{expression:'JSON.stringify({trace:window.trace,errors:window.errors})',returnByValue:true});
+const fullscreen=await send('Runtime.evaluate',{expression:'window.checkFullscreen()',awaitPromise:true,returnByValue:true,userGesture:true});
+if(fullscreen.result?.exceptionDetails)throw Error(JSON.stringify(fullscreen.result.exceptionDetails));
 await mkdir('test-output/trim-native',{recursive:true});await writeFile('test-output/trim-native/'+label+'.json',JSON.stringify({result,trace:JSON.parse(trace.result.result.value)},null,2));
-const data=JSON.parse(trace.result.result.value);console.log(JSON.stringify({exception:result.result?.exceptionDetails,stages:data.trace.map(t=>({stage:t.stage,currentTime:t.currentTime})),errors:data.errors},null,2));ws.close();if(result.result?.exceptionDetails)process.exitCode=1;
+const data=JSON.parse(trace.result.result.value);console.log(JSON.stringify({exception:result.result?.exceptionDetails,fullscreen:fullscreen.result.result.value,stages:data.trace.map(t=>({stage:t.stage,currentTime:t.currentTime,controls:t.controls,volume:t.volume})),errors:data.errors},null,2));ws.close();if(result.result?.exceptionDetails)process.exitCode=1;
