@@ -1,0 +1,112 @@
+"""Bounded multi-clip export foundation. Seconds use the editor's half-open intervals.
+
+Not exposed in the UI until task cancellation and native integration are complete.
+"""
+import json
+import math
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+
+from engine.media import FLAGS, executable, ffmpeg, verify_output, video_filters
+from engine.subtitles import validate_cues, settings, ass
+from engine.subtitle_styles import advanced_ass
+from engine.effects import validate_stack
+from engine.progress import report
+
+
+def plan(sequence):
+    if sequence.get('version') != 1:
+        raise ValueError('Geçersiz timeline sürümü')
+    assets = {a['id']: a for a in sequence['assets']}
+    tracks = {t['id']: t for t in sequence['tracks']}
+    clips = sequence['clips']
+    if len(assets) != len(sequence['assets']) or len(tracks) != len(sequence['tracks']):
+        raise ValueError('Tekrarlanan medya/kanal kimliği')
+    if not clips or len(clips) > 16:
+        raise ValueError('Bu export temeli 1–16 klip destekler')
+    ids = set()
+    lanes = {}
+    videos = []
+    for c in clips:
+        a, t = assets[c['assetId']], tracks[c['trackId']]
+        values = [c[k] for k in ('timelineStart', 'sourceStart', 'sourceEnd', 'duration', 'volume')]
+        if (c['id'] in ids or a['kind'] not in ('video', 'audio') or a['kind'] != t['kind']
+                or not all(type(v) in (float, int) and math.isfinite(v) for v in values)
+                or c['timelineStart'] < 0 or c['sourceStart'] < 0 or c['duration'] <= 0
+                or abs(c['sourceEnd']-c['sourceStart']-c['duration']) > 1e-7
+                or c['sourceEnd'] > a['duration'] or not 0 <= c['volume'] <= 1):
+            raise ValueError('Geçersiz klip zamanı veya referansı')
+        ids.add(c['id'])
+        lanes.setdefault(c['trackId'], []).append(c)
+        if a['kind'] == 'video': videos.append(c)
+    for lane in [*lanes.values(), videos]:
+        lane.sort(key=lambda c: c['timelineStart'])
+        if any(b['timelineStart'] < a['timelineStart']+a['duration']-1e-7 for a,b in zip(lane,lane[1:])):
+            raise ValueError('Çakışan klipler / eşzamanlı video desteklenmiyor')
+    return assets, clips, videos, max(c['timelineStart']+c['duration'] for c in clips)
+
+
+def export_sequence(sequence, output, cues, raw, emit, effects=None):
+    assets, clips, videos, duration = plan(sequence)
+    target = Path(output).resolve()
+    if target.suffix.lower() != '.mp4': raise ValueError('MP4 seçin')
+    effects = validate_stack(effects or [])
+    cues = validate_cues(cues, duration)
+    style = settings(raw)
+    paths, info = {}, {}
+    # Validate real files before opening output; persisted duration alone is not trusted.
+    for c in clips:
+        aid = c['assetId']
+        if aid not in paths:
+            paths[aid] = Path(assets[aid]['path']).resolve(strict=True)
+            if paths[aid] == target: raise ValueError('Kaynak üzerine yazılamaz')
+            p = subprocess.run([executable('ffprobe'), '-v', 'error', '-show_format', '-show_streams', '-of', 'json', str(paths[aid])], capture_output=True, text=True, creationflags=FLAGS, timeout=30)
+            if p.returncode: raise ValueError('Medya okunamadı: '+str(paths[aid]))
+            info[aid] = json.loads(p.stdout)
+        data = info[aid]
+        if c['sourceEnd'] > float(data['format']['duration'])+.05:
+            raise ValueError('Klip gerçek medya süresini aşıyor')
+        if not any(s['codec_type'] == assets[aid]['kind'] for s in data['streams']):
+            raise ValueError('Beklenen medya akışı yok')
+    with tempfile.TemporaryDirectory(prefix='kadraj-sequence-', dir=target.parent) as folder:
+        work = Path(folder)
+        args, graph, sounds, video_labels = [], [], [], []
+        for i,c in enumerate(clips):
+            args += ['-ss', str(c['sourceStart']), '-t', str(c['duration']), '-i', str(paths[c['assetId']])]
+            if any(s['codec_type']=='audio' for s in info[c['assetId']]['streams']):
+                delay = round(c['timelineStart']*48000)
+                graph.append(f'[{i}:a:0]atrim=duration={c["duration"]},asetpts=PTS-STARTPTS,aresample=48000,aformat=channel_layouts=stereo,volume={c["volume"]},adelay={delay}S:all=1[a{i}]')
+                sounds.append(f'[a{i}]')
+        cursor = 0
+        for c in videos:
+            gap = c['timelineStart']-cursor
+            if gap > 1e-7:
+                label = f'g{len(video_labels)}'
+                graph.append(f'color=c=black:s=1080x1920:r=30:d={gap}[{label}]')
+                video_labels.append(f'[{label}]')
+            i = clips.index(c)
+            graph.append(f'[{i}:v:0]setpts=PTS-STARTPTS,{video_filters(style["fit"], [], work, duration)},fps=30,format=yuv420p,tpad=stop_mode=clone:stop_duration={c["duration"]},trim=duration={c["duration"]},settb=AVTB[v{i}]')
+            video_labels.append(f'[v{i}]')
+            cursor = c['timelineStart']+c['duration']
+        if duration-cursor > 1e-7:
+            graph.append(f'color=c=black:s=1080x1920:r=30:d={duration-cursor}[tail]')
+            video_labels.append('[tail]')
+        graph.append(''.join(video_labels)+f'concat=n={len(video_labels)}:v=1:a=0[cut]')
+        from engine.effects import filters
+        post = filters(effects, work, duration, 1080, 1920)
+        if cues:
+            captions = advanced_ass(cues,raw['subtitleStyle']) if raw.get('subtitleStyle') else ass(cues,style)
+            (work/'captions.ass').write_text(captions,encoding='utf-8-sig')
+            post.append('ass=captions.ass')
+        graph.append('[cut]'+','.join(post or ['null'])+'[picture]')
+        graph.append(f'anullsrc=r=48000:cl=stereo,atrim=duration={duration}[silence]')
+        graph.append('[silence]'+''.join(sounds)+f'amix=inputs={1+len(sounds)}:normalize=0:duration=first[audio]')
+        (work/'graph.txt').write_text(';'.join(graph),encoding='utf-8')
+        staged = work/'output.mp4'
+        ffmpeg([*args,'-filter_complex_threads','2','-filter_complex_script','graph.txt','-map','[picture]','-map','[audio]','-t',str(duration),'-c:v','libx264','-threads:v','2','-preset','fast','-crf','20','-pix_fmt','yuv420p','-c:a','aac','-b:a','192k','-movflags','+faststart',str(staged)],duration,emit,cwd=work)
+        size = verify_output(staged,'mp4',{'duration':duration,'hasAudio':True})
+        report(emit,'saving','Doğrulanan çıktı kaydediliyor')
+        os.replace(staged,target)
+    return dict(path=str(target),sizeBytes=size,verified=True,kind='mp4')

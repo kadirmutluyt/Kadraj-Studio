@@ -1,0 +1,37 @@
+{
+  "status": "Backend foundation only; UI and worker action deliberately not enabled",
+  "entryPoint": "engine.sequence_export.export_sequence",
+  "format": "1080x1920 H264 CRF20, 30 FPS, stereo 48kHz AAC",
+  "limits": [
+    "16 total clips maximum to bound simultaneous decoders",
+    "One simultaneous video",
+    "Frame boundaries quantized to 30 FPS; no sample-accurate video claim",
+    "Mix sums clip gains without normalization; excessive combined gain can clip"
+  ],
+  "verified": [
+    "Real red/blue videos at 24/25 FPS and differing aspect ratios",
+    "Source trims and adjacent split parts",
+    "Black timeline gap",
+    "Video sound and separately trimmed/delayed music: FFT at 440/880Hz",
+    "Silence and muted clip",
+    "Missing source preserves existing output",
+    "Overlapping videos rejected",
+    "Legacy single-video tests"
+  ],
+  "notCompleted": [
+    "Worker/UI export routing and output dialog",
+    "User cancellation and process-tree cancellation regression",
+    "Subtitle animation/effect visual consistency tests for sequence output",
+    "Long-video RAM and synchronization measurement"
+  ],
+  "performance": {
+    "sampleDurationSeconds": 1.2,
+    "firstRenderSeconds": 1.172,
+    "note": "Small synthetic fixture; not a long-video benchmark"
+  },
+  "checks": {
+    "pythonTests": 9,
+    "typescriptTests": 53,
+    "reactBuild": "passed"
+  }
+}
