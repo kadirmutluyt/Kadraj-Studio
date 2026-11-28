@@ -1,0 +1,28 @@
+import {invoke,convertFileSrc,isTauri} from '@tauri-apps/api/core';
+import React,{useRef,useState} from 'react';import {createRoot} from 'react-dom/client';
+import {LayerPlayer} from '/src/editor/LayerPlayer';import {yellow} from '/src/subtitles/style';
+const clip=(id,asset,track,transform)=>({id,assetId:asset,trackId:track,timelineStart:0,sourceStart:0,sourceEnd:2,duration:2,volume:.2,transform});
+const s={version:1,assets:[{id:'red',kind:'video',path:'/test-output/playback/red.mp4',duration:2},{id:'blue',kind:'video',path:'/test-output/playback/blue.mp4',duration:2},{id:'png',kind:'image',path:'/test-output/layer-preview/alpha.png',duration:5}],tracks:[{id:'top',kind:'video',name:'Top'},{id:'middle',kind:'video',name:'Middle'},{id:'bottom',kind:'video',name:'Bottom'},{id:'sub',kind:'subtitle',name:'Sub'}],clips:[clip('red','red','bottom'),clip('blue','blue','middle',{x:0,y:0,scale:.5,opacity:1}),clip('png','png','top',{x:0,y:0,scale:.5,opacity:1})]};
+function App(){const [sequence,set]=useState(s),transport=useRef(null);window.layer={set,transport};return <div style={{position:'relative',width:270,height:480}}><LayerPlayer sequence={sequence} transport={transport} url={p=>isTauri()?convertFileSrc(p):p} onTime={t=>window.time=t} onPlaying={()=>{}} onError={e=>window.error=e} cues={[]} base={yellow} settings={{effects:[],fit:'pad',quality:'low'}}/></div>}
+const mount=()=>createRoot(document.getElementById('root')).render(<App/>);
+if(!isTauri())mount();
+window.setupNative=async paths=>{const result=await invoke('engine',{request:{action:'catalog',paths}});if(result.assets.some(a=>a.error))throw Error(JSON.stringify(result));s.assets.forEach((a,i)=>a.path=result.assets[i].path);mount();};
+const wait=()=>new Promise(r=>setTimeout(r,100));const assert=(v,m)=>{if(!v)throw Error(m)};
+const until=async(fn)=>{for(let i=0;i<100;i++){if(fn())return;await wait();}throw Error('Timed out: '+fn);};
+const pixel=(x,y)=>document.querySelector('canvas').getContext('2d').getImageData(x,y,1,1).data;
+window.runTests=async()=>{
+ for(let i=0;i<100;i++){await wait();if(pixel(135,240)[1]>150)break;}
+ assert(!window.error,window.error);assert(pixel(135,240)[0]>150&&pixel(135,240)[1]>150,'PNG yellow center');
+ assert(pixel(135,150)[2]>150,'transparent PNG reveals blue video');assert(pixel(20,40)[0]>150,'underlying red video');
+ const positioned=structuredClone(s);positioned.clips[2].transform={x:216,y:192,scale:.25,opacity:1};window.layer.set(positioned);
+ await until(()=>pixel(189,288)[0]>150&&pixel(189,288)[1]>150);
+ assert(pixel(135,240)[2]>150&&pixel(135,240)[1]<100,'X/Y moves PNG off old position');assert(pixel(200,288)[2]>150&&pixel(200,288)[1]<100,'scale reduces PNG mark');
+ const half=structuredClone(s);half.clips[2].transform.opacity=.5;window.layer.set(half);
+ await until(()=>{const p=pixel(135,240);return p[0]>110&&p[0]<150&&p[1]>110&&p[1]<150&&p[2]>110;});
+ const next=structuredClone(s);next.clips[2].transform.opacity=0;window.layer.set(next);for(let i=0;i<50&&pixel(135,240)[2]<150;i++)await wait();assert(pixel(135,240)[2]>150,'opacity zero reveals video');
+ next.tracks=[next.tracks[2],next.tracks[1],next.tracks[0],next.tracks[3]];window.layer.set(structuredClone(next));for(let i=0;i<50&&(pixel(135,240)[0]<150||pixel(135,240)[2]>100);i++)await wait();assert(pixel(135,240)[0]>150&&pixel(135,240)[2]<100,'reordered red on top');
+ window.layer.transport.current.seek(2);await wait();assert(pixel(135,240)[0]<10,'gap clears composition');
+ window.layer.set(s);await wait();window.layer.transport.current.seek(.5);await until(()=>Math.abs(window.time-.5)<.01&&pixel(135,240)[1]>150);
+ window.layer.transport.current.play();await until(()=>window.time>.55);assert(window.time>.5,'shared play');window.layer.transport.current.pause();
+ assert(!window.error,window.error);return {status:'passed',checks:['two video layers','PNG transparency','channel order','X/Y position','scale','half opacity','opacity','seek and playback','gap']};
+};

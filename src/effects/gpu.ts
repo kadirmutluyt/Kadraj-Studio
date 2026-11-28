@@ -62,17 +62,18 @@ export class EffectGPU {
       this.pending.add(id);void particles(id).then(data=>{if(!this.disposed&&this.wanted.has(id)){this.dust.set(id,data);invalidate();}}).catch(onError).finally(()=>this.pending.delete(id));
     }
   }
-  draw(video:HTMLVideoElement,effects:Effect[],quality:PreviewQuality,fit:'pad'|'crop',time=video.currentTime) {
-    if(this.disposed||video.readyState<2||!video.videoWidth)return false;
+  draw(video:HTMLVideoElement|HTMLCanvasElement,effects:Effect[],quality:PreviewQuality,fit:'pad'|'crop',time=video instanceof HTMLVideoElement?video.currentTime:0) {
+    const width=video instanceof HTMLVideoElement?video.videoWidth:video.width,height=video instanceof HTMLVideoElement?video.videoHeight:video.height;
+    if(this.disposed||!width||(video instanceof HTMLVideoElement&&video.readyState<2))return false;
     const gl=this.gl,q=qualities[quality],key=`${q.width}x${q.height}`;
     if(this.size!==key){this.size=key;this.canvas.width=q.width;this.canvas.height=q.height;
       for(let i=0;i<2;i++){gl.bindTexture(gl.TEXTURE_2D,this.textures[i+1]);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,q.width,q.height,0,gl.RGBA,gl.UNSIGNED_BYTE,null);gl.bindFramebuffer(gl.FRAMEBUFFER,this.fbos[i]);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,this.textures[i+1],0);if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)throw Error('GPU framebuffer tamamlanamadı');}}
     gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,this.textures[0]);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);
-    const sourceKey=`${video.videoWidth}x${video.videoHeight}`;
+    const sourceKey=`${width}x${height}`;
     if(this.sourceSize!==sourceKey){gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,video);this.sourceSize=sourceKey;}
     else gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,gl.RGBA,gl.UNSIGNED_BYTE,video);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);gl.viewport(0,0,q.width,q.height);gl.disable(gl.BLEND);
-    const ratio=(video.videoWidth/video.videoHeight)/(9/16);
+    const ratio=(width/height)/(9/16);
     const sx=fit==='pad'?Math.max(1,1/ratio):Math.min(1,1/ratio),sy=fit==='pad'?Math.max(1,ratio):Math.min(1,ratio);
     const pass=(texture:WebGLTexture,target:WebGLFramebuffer|null,mode:number,x=1,y=1,p=[0,1,1])=>{
       const program=this.programs[0];gl.bindVertexArray(null);gl.bindFramebuffer(gl.FRAMEBUFFER,target);gl.useProgram(program);gl.bindTexture(gl.TEXTURE_2D,texture);gl.uniform1i(this.uniforms.image,0);gl.uniform1i(this.uniforms.mode,mode);gl.uniform2f(this.uniforms.fit,x,y);gl.uniform3f(this.uniforms.vignette,p[0],p[1],p[2]);gl.drawArrays(gl.TRIANGLES,0,3);

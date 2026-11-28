@@ -2,9 +2,10 @@
 import {spawn,spawnSync} from 'node:child_process';
 import {mkdir,readFile,writeFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
-const suite=process.argv[2]??'gpu-preview';if(!['gpu-preview','subtitle-render','timeline-ui','sequence-player'].includes(suite))throw Error('Unknown test suite');
+const suite=process.argv[2]??'gpu-preview';if(!['gpu-preview','subtitle-render','timeline-ui','sequence-player','layer-preview'].includes(suite))throw Error('Unknown test suite');
 const root=resolve('.'),profile=resolve('.cache/gpu-test-edge-'+Date.now());await mkdir(profile,{recursive:true});
-if(suite==='sequence-player'){
+if(suite==='layer-preview'){const result=spawnSync(resolve('.venv/Scripts/python.exe'),['scripts/make-layer-fixture.py'],{windowsHide:true});if(result.status)throw Error(String(result.stderr));}
+if(suite==='sequence-player'||suite==='layer-preview'){
  await mkdir('test-output/playback',{recursive:true});
  for(const [name,color,hz] of [['red','red',220],['blue','blue',330]]){
   const r=spawnSync('ffmpeg',['-v','error','-y','-f','lavfi','-i',`color=c=${color}:s=108x192:r=30:d=2`,'-f','lavfi','-i',`sine=frequency=${hz}:duration=2`,'-c:v','libx264','-pix_fmt','yuv420p','-c:a','aac','-shortest',`test-output/playback/${name}.mp4`],{windowsHide:true});if(r.status!==0)throw Error(String(r.stderr));
@@ -35,7 +36,7 @@ try {
   monitor=spawn(resolve('.venv/Scripts/python.exe'),['scripts/windows_metrics.py',String(process_.pid),metricsPath],{windowsHide:true,stdio:'inherit'});
   const before=await send('Runtime.getHeapUsage');
   const response=await send('Runtime.evaluate',{expression:'window.runTests()',awaitPromise:true,returnByValue:true});
-  if(response.exceptionDetails){const debug=await send('Runtime.evaluate',{expression:'JSON.stringify({prepared:window.prepared?.at(-1)?.cue.layout,drawn:window.debugBox,image:document.querySelector(\"canvas\")?.toDataURL()})'});const data=JSON.parse(debug.result.value||'{}');if(data.image)await writeFile(resolve('test-output/subtitle-render/actual.png'),Buffer.from(data.image.split(',')[1],'base64'));delete data.image;console.error(JSON.stringify(data));throw Error(response.exceptionDetails.text);}
+  if(response.exceptionDetails){const debug=await send('Runtime.evaluate',{expression:'JSON.stringify({prepared:window.prepared?.at(-1)?.cue.layout,drawn:window.debugBox,image:document.querySelector(\"canvas\")?.toDataURL()})'});const data=JSON.parse(debug.result.value||'{}');if(data.image)await writeFile(resolve('test-output/subtitle-render/actual.png'),Buffer.from(data.image.split(',')[1],'base64'));delete data.image;console.error(JSON.stringify(data));throw Error(JSON.stringify(response.exceptionDetails));}
   await send('HeapProfiler.collectGarbage');const after=await send('Runtime.getHeapUsage');
   await writeFile(metricsPath+'.stop','stop');await new Promise(r=>monitor.once('exit',r));
   const metrics=JSON.parse(await readFile(metricsPath,'utf8'));

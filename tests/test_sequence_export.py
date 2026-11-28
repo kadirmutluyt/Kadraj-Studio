@@ -60,6 +60,19 @@ class SequenceExportTests(unittest.TestCase):
    completed=subprocess.run([sys.executable,'engine/worker.py'],input=json.dumps(request)+'\n',capture_output=True,text=True,encoding='utf-8',creationflags=FLAGS,timeout=60)
    self.assertEqual(completed.returncode,0,completed.stderr)
    self.assertTrue(json.loads(completed.stdout.splitlines()[-1])['data']['verified'])
+   # Guard before probing/rendering: unsupported composition cannot touch old output.
+   for mutate in ('image','transform','overlap'):
+    unsupported=copy.deepcopy(s)
+    if mutate=='image':unsupported['assets'][0]['kind']='image'
+    elif mutate=='transform':unsupported['clips'][0]['transform']=dict(x=20,y=0,scale=1,opacity=1)
+    else:
+     unsupported['tracks'].append(dict(id='upper',kind='video'))
+     unsupported['clips'][2]['trackId']='upper';unsupported['clips'][2]['timelineStart']=0
+    saved=out.read_bytes()
+    with self.assertRaises(ValueError):export_sequence(unsupported,out,[],{},lambda *a:None)
+    self.assertEqual(saved,out.read_bytes())
+   unchanged=copy.deepcopy(s);unchanged['clips'][0]['transform']=dict(x=0,y=0,scale=1,opacity=1)
+   export_sequence(unchanged,out,[],{},lambda *a:None)
    previous=out.read_bytes()
    with self.assertRaises(FileNotFoundError):export_sequence(bad,out,[],{},lambda *a:None)
    self.assertEqual(previous,out.read_bytes())

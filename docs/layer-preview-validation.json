@@ -1,0 +1,95 @@
+{
+  "stage": "Image import and layered preview stabilized; layered export blocked",
+  "nativeTest": "Actual Tauri dev WebView2, catalog permission bridge and asset URLs; dedicated test window, not full editor file-picker automation",
+  "checks": {
+    "typescript": 59,
+    "python": 17,
+    "rust": 3,
+    "build": "passed",
+    "edgeAndNative": [
+      "PNG alpha over two MP4 decoders",
+      "channel order",
+      "X/Y",
+      "scale",
+      "50% opacity",
+      "seek/play/pause",
+      "gap clearing"
+    ],
+    "edgeRegression": [
+      "timeline pointer creation, drag, trim, split, undo/redo, reopen",
+      "single sequence playback and subtitle sync",
+      "WebGL effects render comparisons and resource cleanup"
+    ]
+  },
+  "exportGuard": [
+    "Images, nonidentity transforms and overlapping videos rejected before output is touched",
+    "Identity transform and ordinary single/multiple clips render successfully",
+    "Atomic overwrite and cancellation regression passed"
+  ],
+  "limits": [
+    "2 simultaneous videos, 4 total visuals, 16 audio",
+    "32 megapixel image input maximum",
+    "Mouse transform handles not implemented",
+    "Layered MP4 not implemented",
+    "No long-duration memory leak guarantee"
+  ],
+  "performance": {
+    "samples": [
+      {
+        "seconds": 0.007659199999977773,
+        "workingSetBytes": 822423552,
+        "phase": "initial"
+      },
+      {
+        "seconds": 0.11788869999998042,
+        "workingSetBytes": 836083712,
+        "phase": "initial"
+      },
+      {
+        "seconds": 0.22570589999997992,
+        "workingSetBytes": 845123584,
+        "phase": "initial"
+      },
+      {
+        "seconds": 0.3360320999999544,
+        "workingSetBytes": 853241856,
+        "phase": "initial"
+      },
+      {
+        "seconds": 0.4449159999999779,
+        "workingSetBytes": 889352192,
+        "phase": "initial"
+      },
+      {
+        "seconds": 0.5541176999999493,
+        "workingSetBytes": 901865472,
+        "phase": "initial"
+      },
+      {
+        "seconds": 0.6653594999999655,
+        "workingSetBytes": 898342912,
+        "phase": "initial"
+      },
+      {
+        "seconds": 0.7713589999999613,
+        "workingSetBytes": 888573952,
+        "phase": "initial"
+      },
+      {
+        "seconds": 0.8777337999999872,
+        "workingSetBytes": 892182528,
+        "phase": "initial"
+      },
+      {
+        "seconds": 0.984139999999968,
+        "workingSetBytes": 892911616,
+        "phase": "initial"
+      }
+    ],
+    "peakWorkingSetBytes": 901865472,
+    "cpuSeconds": 1.875,
+    "elapsedSeconds": 1.084458600000005,
+    "cpuOneCorePercent": 172.89733328685773
+  },
+  "measurementScope": "Short Edge process-tree sample including browser overhead; not application-only memory or native WebView benchmark"
+}

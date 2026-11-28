@@ -24,6 +24,14 @@ Dağıtılabilir sidecar/installer paketi hazır değildir. Önceden üretilmiş
 - **Oynatma kontrolleri:** tek video ve çoklu klipte yerel HTML video kontrolleri gizlidir. Özel oynat/duraklat, durdur, seek, süre ve önizleme ses sürgüsü kullanılır. Trim/undo/redo sırasında hazır kaynak önizlemesi korunur; tam ekran altyazı katmanını içerir.
 - **Kayıt ve bildirim:** yerel otomatik proje kaydı, yedek/kurtarma, Farklı kaydet/Proje aç, eski tek video projeleri; medya dosyaları projeye gömülmez. Üst işlem ilerlemesi ve süreli başarı/hata bildirimleri korunur.
 
+## Katmanlı görüntü önizlemesi
+
+PNG/JPG/JPEG/WebP dosyaları medya kütüphanesine topluca alınabilir. Varsayılan görsel klip süresi 5 saniyedir; timeline kenarlarından değiştirilebilir. Üst kanal önde çizilir; PNG şeffaflığı korunur. Sağ panelde X/Y (1080×1920 referansı), ölçek ve opaklık düzenlenir; proje kaydı ve undo/redo bu değerleri korur.
+
+Bu aşamada aynı anda en fazla **2 video, toplam 4 görsel katman (videolar dahil) ve 16 ses** önizlenir. Görsel içe aktarmada 32 megapiksel sınırı vardır. Sınır aşımında içerik atlanmaz, oynatma açık hatayla durur. Mouse ile önizleme üzerinden taşıma/boyutlandırma tutamaçları henüz yoktur.
+
+**Görsel içeren, üst üste video kullanan veya gerçek konum/ölçek/opaklık dönüşümü içeren projelerde MP4 export desteklenmez ve engellenir.** Python motoru da aynı durumları reddeder; eski çıktı korunur. Etkisiz dönüşüm (0,0,1,1) ve normal tek/ardışık video export'u çalışır. Katmanlı export ve önizleme/export karşılaştırması sonraki aşamadır.
+
 ## Windows kurulumu
 
 Node.js 22.12+ (veya uyumlu LTS), Python **3.11 x64**, Rust stable MSVC, Visual Studio Build Tools **Desktop development with C++**, Windows SDK ve WebView2 Runtime gerekir. PATH'teki FFmpeg/ffprobe; libass, libx264 ve AAC desteklemelidir. [Tauri Windows önkoşulları](https://v2.tauri.app/start/prerequisites/).

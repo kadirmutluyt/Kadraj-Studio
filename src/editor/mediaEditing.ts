@@ -1,4 +1,3 @@
-import {preparePlayback} from './playback.ts';
 import {cleanAutomaticTracks} from './tracks.ts';
 import type {SubtitleDocument} from '../subtitles/document.ts';
 import {addClip,moveClip,trimClip,deleteClip,type Sequence} from './sequence.ts';
@@ -9,7 +8,7 @@ export function removeItem(doc:SubtitleDocument,id:string){return isMediaId(id)&
 export function placeAsset(s:Sequence,assetId:string,trackId:string,time:number){
  const a=s.assets.find(a=>a.id===assetId);if(!a)throw Error('Medya bulunamadı.');
  const next=addClip(s,{id:crypto.randomUUID(),assetId,trackId,timelineStart:Math.max(0,time),sourceStart:0,sourceEnd:a.duration,duration:a.duration,volume:1});
- preparePlayback(next);return next;
+ return next;
 }
 export function editMedia(doc:SubtitleDocument,id:string,mode:EditMode,delta:number):SubtitleDocument {
  const s=doc.sequence,c=s?.clips.find(c=>mediaId(c.id)===id);if(!s||!c||!Number.isFinite(delta)||delta===0)return doc;
@@ -22,7 +21,7 @@ export function editMedia(doc:SubtitleDocument,id:string,mode:EditMode,delta:num
  let next:Sequence;
  if(mode==='move')next=moveClip(s,c.id,clamp(c.timelineStart+delta,low,high-c.duration));
  else if(mode==='start')next=trimClip(s,c.id,'start',clamp(c.sourceStart+delta,Math.max(0,c.sourceStart+low-c.timelineStart),c.sourceEnd-minLength));
- else next=trimClip(s,c.id,'end',clamp(c.sourceEnd+delta,c.sourceStart+minLength,Math.min(a.duration,c.sourceStart+high-c.timelineStart)));
+ else next=trimClip(s,c.id,'end',clamp(c.sourceEnd+delta,c.sourceStart+minLength,Math.min(a.kind==='image'?86400:a.duration,c.sourceStart+high-c.timelineStart)));
  return {...doc,sequence:next};
 }
 export function mediaCues(s?:Sequence){return s?.clips.map(c=>({id:mediaId(c.id),start:c.timelineStart,end:c.timelineStart+c.duration,text:s.assets.find(a=>a.id===c.assetId)?.path.split(/[\\/]/).pop()??'Medya',words:[],trackId:c.trackId}))??[];}

@@ -20,11 +20,11 @@ test('dynamic tracks transfer, order, split trim and JSON/history preserve legac
  assert.ok(!s.tracks.some(t=>t.id==='upper'));
  assert.equal(cleanAutomaticTracks(original).tracks.length,3);
 });
-test('unsupported overlapping video, wrong channel and collisions are rejected',()=>{
+test('overlapping video uses distinct channels; wrong channel and collisions rejected',()=>{
  const base=legacySequence('video.mp4',10);
  let s=insertTrack(base,'video',0,'other');
  s.clips.push({...s.clips[0],id:'second',timelineStart:10});
- assert.throws(()=>transferClip(s,'second','other',0),/video/);
+ assert.equal(transferClip(s,'second','other',0).clips[1].trackId,'other');
  assert.throws(()=>transferClip(s,'second','audio',10));
  assert.throws(()=>transferClip(s,'second','video',1));
  assert.equal(s.clips[1].timelineStart,10);

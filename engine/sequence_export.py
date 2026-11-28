@@ -30,7 +30,10 @@ def plan(sequence):
     lanes = {}
     videos = []
     for c in clips:
+        if c.get('transform') is not None and c['transform'] != dict(x=0,y=0,scale=1,opacity=1):raise ValueError('Katman dönüşümlerinin MP4 çıktısı henüz desteklenmiyor')
+        if c.get('assetId') not in assets or c.get('trackId') not in tracks:raise ValueError('Klip medya/kanal referansı bulunamadı')
         a, t = assets[c['assetId']], tracks[c['trackId']]
+        if a['kind']=='image':raise ValueError('Görsel katmanlarının MP4 çıktısı henüz desteklenmiyor')
         values = [c[k] for k in ('timelineStart', 'sourceStart', 'sourceEnd', 'duration', 'volume')]
         if (c['id'] in ids or a['kind'] not in ('video', 'audio') or a['kind'] != t['kind']
                 or not all(type(v) in (float, int) and math.isfinite(v) for v in values)

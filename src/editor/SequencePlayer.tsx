@@ -9,8 +9,8 @@ import type {LiveSettings} from '../effects/live';
 import {PreviewVideo} from './PreviewVideo';
 const ignoreStatus=()=>{};
 export interface Transport {play:()=>void;pause:()=>void;seek:(time:number)=>void}
-interface Props {sequence:Sequence;transport:RefObject<Transport|null>;url:(path:string)=>string;onTime:(time:number)=>void;onPlaying:(playing:boolean)=>void;onError:(message:string)=>void;cues:EditCue[];base:SubtitleStyle;settings:LiveSettings;previewVolume?:number}
-export function SequencePlayer(props:Props){
+export interface PlayerProps {sequence:Sequence;transport:RefObject<Transport|null>;url:(path:string)=>string;onTime:(time:number)=>void;onPlaying:(playing:boolean)=>void;onError:(message:string)=>void;cues:EditCue[];base:SubtitleStyle;settings:LiveSettings;previewVolume?:number}
+export function SequencePlayer(props:PlayerProps){
  const video=useRef<HTMLVideoElement>(null),latest=useRef(props);latest.current=props;
  const [time,setTime]=useState(0),[ready,setReady]=useState(false),[source,setSource]=useState(''),[error,setError]=useState('');
  const saved=useRef(0),resume=useRef(false);

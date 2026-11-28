@@ -1,11 +1,11 @@
 /** Local edit decision model. Seconds throughout; playback resources never persist here.
  * Independently implemented; no upstream source code copied.
  */
-export type MediaKind='video'|'audio';
-export type TrackKind=MediaKind|'subtitle';
+export type MediaKind='video'|'audio'|'image';
+export type TrackKind='video'|'audio'|'subtitle';
 export interface Asset {id:string;path:string;kind:MediaKind;duration:number}
 export interface Track {id:string;kind:TrackKind;name:string;automatic?:boolean}
-export interface Clip {id:string;trackId:string;assetId:string;timelineStart:number;sourceStart:number;sourceEnd:number;duration:number;volume:number}
+export interface Clip {id:string;trackId:string;assetId:string;timelineStart:number;sourceStart:number;sourceEnd:number;duration:number;volume:number;transform?:{x:number;y:number;scale:number;opacity:number}}
 export interface Sequence {version:1;assets:Asset[];tracks:Track[];clips:Clip[]}
 const finite=(n:unknown):n is number=>typeof n==='number'&&Number.isFinite(n);
 const validId=(s:unknown):s is string=>typeof s==='string'&&s.length>0&&s.length<=200;
@@ -14,14 +14,15 @@ export function validateSequence(value:unknown):Sequence {
  const s=value as Sequence;
  if(!s||s.version!==1||!Array.isArray(s.assets)||!Array.isArray(s.tracks)||!Array.isArray(s.clips)||s.assets.length>10000||s.tracks.length>128||s.clips.length>10000)fail();
  const assets=new Map<string,Asset>(),tracks=new Map<string,Track>(),ids=new Set<string>();
- for(const a of s.assets){if(!a||!validId(a.id)||assets.has(a.id)||!['video','audio'].includes(a.kind)||typeof a.path!=='string'||!a.path.trim()||/^(https?:|data:|blob:)/i.test(a.path)||!finite(a.duration)||a.duration<=0)fail();assets.set(a.id,a);}
+ for(const a of s.assets){if(!a||!validId(a.id)||assets.has(a.id)||!['video','audio','image'].includes(a.kind)||typeof a.path!=='string'||!a.path.trim()||/^(https?:|data:|blob:)/i.test(a.path)||!finite(a.duration)||a.duration<=0)fail();assets.set(a.id,a);}
  for(const t of s.tracks){if(!t||!validId(t.id)||tracks.has(t.id)||!['video','audio','subtitle'].includes(t.kind)||typeof t.name!=='string')fail();tracks.set(t.id,t);}
  if(s.tracks.filter(t=>t.kind==='subtitle').length!==1)fail();
  const lanes=new Map<string,Clip[]>();
  for(const c of s.clips){
   if(!c||!validId(c.id)||ids.has(c.id))fail();ids.add(c.id);
   const a=assets.get(c.assetId),t=tracks.get(c.trackId);
-  if(!a||!t||t.kind!==a.kind||![c.timelineStart,c.sourceStart,c.sourceEnd,c.duration,c.volume].every(finite)||!finite(c.timelineStart+c.duration)||c.timelineStart<0||c.sourceStart<0||c.sourceEnd>a.duration||c.sourceEnd<=c.sourceStart||Math.abs(c.duration-(c.sourceEnd-c.sourceStart))>1e-7||c.volume<0||c.volume>1)fail();
+  if(!a||!t||t.kind!==(a.kind==='image'?'video':a.kind)||![c.timelineStart,c.sourceStart,c.sourceEnd,c.duration,c.volume].every(finite)||!finite(c.timelineStart+c.duration)||c.timelineStart<0||c.sourceStart<0||(a.kind!=='image'&&c.sourceEnd>a.duration)||c.sourceEnd<=c.sourceStart||Math.abs(c.duration-(c.sourceEnd-c.sourceStart))>1e-7||c.volume<0||c.volume>1)fail();
+  if(c.transform&&(![c.transform.x,c.transform.y,c.transform.scale,c.transform.opacity].every(finite)||Math.abs(c.transform.x)>10800||Math.abs(c.transform.y)>19200||c.transform.scale<.01||c.transform.scale>10||c.transform.opacity<0||c.transform.opacity>1))fail();
   const lane=lanes.get(c.trackId)??[];lane.push(c);lanes.set(c.trackId,lane);
  }
  for(const lane of lanes.values()){lane.sort((a,b)=>a.timelineStart-b.timelineStart);for(let i=1;i<lane.length;i++)if(lane[i].timelineStart<lane[i-1].timelineStart+lane[i-1].duration-1e-7)fail();}
@@ -65,5 +66,5 @@ export function resolveSequence(s:Sequence,time:number){return compileSequence(s
 /** Gate until the application has a shared multi-media player and compositor. */
 export function supportsLegacyPlayback(s:Sequence,path?:string):boolean {
  const c=s.clips[0],a=c&&s.assets.find(a=>a.id===c.assetId);
- return s.clips.length===1&&a?.kind==='video'&&a.path===path&&c.timelineStart===0&&c.sourceStart===0&&c.sourceEnd===a.duration&&c.volume===1;
+ return s.clips.length===1&&a?.kind==='video'&&a.path===path&&c.timelineStart===0&&c.sourceStart===0&&c.sourceEnd===a.duration&&c.volume===1&&!c.transform;
 }

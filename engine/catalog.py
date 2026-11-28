@@ -5,11 +5,15 @@ from engine.media import executable,FLAGS
 
 def inspect_media(path):
     p=Path(path).resolve(strict=True)
-    if p.suffix.lower() not in ('.mp4','.mov','.mkv','.mp3','.wav','.m4a','.aac','.flac','.ogg'):
+    if p.suffix.lower() not in ('.mp4','.mov','.mkv','.mp3','.wav','.m4a','.aac','.flac','.ogg','.png','.jpg','.jpeg','.webp'):
         raise ValueError('Desteklenmeyen medya dosyası')
     r=subprocess.run([executable('ffprobe'),'-v','error','-show_format','-show_streams','-of','json',str(p)],capture_output=True,encoding='utf8',errors='replace',creationflags=FLAGS,timeout=30)
     if r.returncode:raise ValueError('Medya okunamadı: '+r.stderr[-500:])
     data=json.loads(r.stdout);streams=data.get('streams',[])
+    if p.suffix.lower() in ('.png','.jpg','.jpeg','.webp'):
+        image=next((s for s in streams if s.get('codec_type')=='video'),None)
+        if not image or image.get('width',0)*image.get('height',0)>32000000:raise ValueError('Görsel okunamadı veya 32 megapiksel sınırını aşıyor')
+        return dict(path=str(p),kind='image',duration=5)
     kind='video' if any(s.get('codec_type')=='video' and not s.get('disposition',{}).get('attached_pic') for s in streams) else 'audio'
     if not any(s.get('codec_type')==kind for s in streams):raise ValueError('Medya akışı bulunamadı')
     duration=float(data.get('format',{}).get('duration') or 0)
