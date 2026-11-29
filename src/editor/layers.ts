@@ -21,3 +21,14 @@ export function exportIssue(s:Sequence):string|undefined {
   if(active.filter(v=>assets.get(v.assetId)?.kind==='video').length>2||active.filter(v=>assets.get(v.assetId)?.kind!=='audio').length>4)return 'Aynı anda en fazla 2 video ve toplam 4 görsel katman destekleniyor.';
  }
 }
+
+export type Transform=typeof identity;
+export function dragTransform(t:Transform,dx:number,dy:number,snap:number,alt=false){
+ const x=Math.max(-10800,Math.min(10800,t.x+dx)),y=Math.max(-19200,Math.min(19200,t.y+dy));
+ return {...t,x:!alt&&Math.abs(x)<snap?0:x,y:!alt&&Math.abs(y)<snap?0:y};
+}
+export function resizeTransform(t:Transform,rect:ReturnType<typeof layerRect>,corner:number,dx:number,dy:number){
+ const sx=corner%2?1:-1,sy=corner>1?1:-1;
+ const ratio=Math.max(.01/t.scale,Math.min(10/t.scale,1+(sx*dx*rect.width+sy*dy*rect.height)/(rect.width**2+rect.height**2)));
+ return {...t,scale:t.scale*ratio,x:Math.max(-10800,Math.min(10800,t.x+sx*rect.width*(ratio-1)/2)),y:Math.max(-19200,Math.min(19200,t.y+sy*rect.height*(ratio-1)/2))};
+}

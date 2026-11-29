@@ -28,7 +28,7 @@ Dağıtılabilir sidecar/installer paketi hazır değildir. Önceden üretilmiş
 
 PNG/JPG/JPEG/WebP dosyaları medya kütüphanesine topluca alınabilir. Varsayılan görsel klip süresi 5 saniyedir; timeline kenarlarından değiştirilebilir. Üst kanal önde çizilir; PNG şeffaflığı korunur. Sağ panelde X/Y (1080×1920 referansı), ölçek ve opaklık düzenlenir; proje kaydı ve undo/redo bu değerleri korur.
 
-Bu aşamada aynı anda en fazla **2 video, toplam 4 görsel katman (videolar dahil) ve 16 ses** önizlenir. Görsel içe aktarmada 32 megapiksel sınırı vardır. Sınır aşımında içerik atlanmaz, oynatma açık hatayla durur. Mouse ile önizleme üzerinden taşıma/boyutlandırma tutamaçları henüz yoktur.
+Bu aşamada aynı anda en fazla **2 video, toplam 4 görsel katman (videolar dahil) ve 16 ses** önizlenir. Görsel içe aktarmada 32 megapiksel sınırı vardır. Sınır aşımında içerik atlanmaz, oynatma açık hatayla durur. Önizlemede görünür katmana tıklayarak seçim, sürükleyerek taşıma ve dört köşeden oranı koruyarak ölçekleme desteklenir. Merkez hizalama mıknatısı Alt ile kapatılır. Escape seçimi/aktif hareketi iptal eder; her tamamlanan hareket tek undo kaydıdır. Mevcut proje modelinde kanal kilitleme ayarı bulunmaz.
 
 **Katmanlı MP4 export:** PNG/WebP alfa, kanal sırası, X/Y, ölçek ve opaklık FFmpeg kompozisyonuna uygulanır. Sesler mikslenir; efektler ve ASS altyazıları nihai kompozisyona uygulanır. Normal tek/ardışık video eski hızlı yolu korur. Katmanlı yolda kare olmayan pikseller, döndürme metadatası ve ölçek sonrası 32 megapikseli aşan katmanlar açık hata verir. Canvas/libass çizimi ve raster yuvarlaması nedeniyle piksel eşitliği beklenmez; gerçek kare karşılaştırmaları konum, görünürlük ve katman sırasını denetler.
 

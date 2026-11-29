@@ -1,3 +1,4 @@
+import {TransformOverlay,type TransformEditor,type VisualHit} from './TransformOverlay';
 import {useEffect,useRef,useState} from 'react';
 import type {PlayerProps} from './SequencePlayer';
 import {compileSequence} from './sequence';
@@ -7,10 +8,11 @@ import {qualities} from '../effects/particles';
 import {EffectGPU} from '../effects/gpu';
 import {drawSubtitle,layoutSubtitle} from '../subtitles/layout';
 
-export function LayerPlayer(props:PlayerProps){
+export function LayerPlayer(props:PlayerProps & {editor?:Omit<TransformEditor,'getLayers'>;draft?:{id:string;value:typeof identity}|null}){
  const canvas=useRef<HTMLCanvasElement>(null),latest=useRef(props),saved=useRef(0),resume=useRef(false),refresh=useRef(()=>{});
+ const hits=useRef<VisualHit[]>([]),shape=useRef('');const [,updateShape]=useState(0);
  const [error,setError]=useState('');latest.current=props;
- useEffect(()=>{refresh.current();},[props.settings,props.previewVolume,props.cues,props.base]);
+ useEffect(()=>{refresh.current();},[props.settings,props.previewVolume,props.cues,props.base,props.draft]);
  useEffect(()=>{
   const el=canvas.current!,ctx=el.getContext('2d')!,composition=document.createElement('canvas'),paint=composition.getContext('2d')!,effectCanvas=document.createElement('canvas');
   const resolve=compileSequence(props.sequence),clock=new PlaybackClock(Math.max(0,...props.sequence.clips.map(c=>c.timelineStart+c.duration)));
@@ -36,11 +38,14 @@ export function LayerPlayer(props:PlayerProps){
    for(const r of resources.values())if(r instanceof HTMLMediaElement){if(clock.playing&&ready){if(r.paused)void r.play().catch(e=>{if(e.name!=='AbortError')fail(String(e));});}else r.pause();}
    if(el.width!==q.width||el.height!==q.height||composition.width!==q.width||composition.height!==q.height){el.width=composition.width=q.width;el.height=composition.height=q.height;}
    paint.globalAlpha=1;paint.fillStyle='black';paint.fillRect(0,0,q.width,q.height);
+   hits.current=[];
    if(ready)for(const item of [...visual].reverse()){
     const r=resources.get(item.clipId)!,w=r instanceof HTMLVideoElement?r.videoWidth:(r as HTMLImageElement).naturalWidth,h=r instanceof HTMLVideoElement?r.videoHeight:(r as HTMLImageElement).naturalHeight;
-    const c=p.sequence.clips.find(c=>c.id===item.clipId)!,t=c.transform??identity,rect=layerRect(w,h,p.settings.fit,t),factor=q.width/1080;
+    const c=p.sequence.clips.find(c=>c.id===item.clipId)!,t=p.draft?.id===c.id?p.draft.value:c.transform??identity,rect=layerRect(w,h,p.settings.fit,t),factor=q.width/1080;
+    hits.current.unshift({id:c.id,rect,transform:t,hit:(x,y)=>{if(!(r instanceof HTMLImageElement))return true;try{const sample=document.createElement('canvas');sample.width=sample.height=1;const sc=sample.getContext('2d')!;sc.drawImage(r,(x-rect.x)/rect.width*w,(y-rect.y)/rect.height*h,1,1,0,0,1,1);return sc.getImageData(0,0,1,1).data[3]>0;}catch{return false;}}});
     paint.globalAlpha=t.opacity;paint.drawImage(r as CanvasImageSource,rect.x*factor,rect.y*factor,rect.width*factor,rect.height*factor);
    }
+   const signature=JSON.stringify(hits.current.map(({id,rect,transform})=>({id,rect,transform})));if(shape.current!==signature){shape.current=signature;updateShape(n=>n+1);}
    ctx.clearRect(0,0,q.width,q.height);
    try{if(p.settings.effects.some(e=>e.enabled)){gpu??=new EffectGPU(effectCanvas);gpu.prepare(p.settings.effects,()=>draw(),e=>fail(String(e)));gpu.draw(composition,p.settings.effects,p.settings.quality,'pad',clock.time);ctx.drawImage(effectCanvas,0,0);}else {gpu?.dispose();gpu=undefined;ctx.drawImage(composition,0,0);}}
    catch(e){fail('Katman efekt önizlemesi kullanılamıyor: '+String(e));return false;}
@@ -53,5 +58,5 @@ export function LayerPlayer(props:PlayerProps){
   draw(true);if(clock.playing)raf=requestAnimationFrame(loop);
   return()=>{resume.current=clock.playing;saved.current=clock.time;disposed=true;cancelAnimationFrame(raf);document.removeEventListener('visibilitychange',hide);stop();for(const r of resources.values())release(r);resources.clear();gpu?.dispose();composition.width=effectCanvas.width=1;props.transport.current=null;refresh.current=()=>{};};
  },[props.sequence,props.transport]);
- return <><canvas ref={canvas} style={{position:'absolute',inset:0,width:'100%',height:'100%'}}/>{error&&<div className="empty" role="alert">{error}</div>}</>;
+ return <><canvas ref={canvas} style={{position:'absolute',inset:0,width:'100%',height:'100%'}}/>{props.editor&&<TransformOverlay {...props.editor} getLayers={()=>hits.current}/>}{error&&<div className="empty" role="alert">{error}</div>}</>;
 }

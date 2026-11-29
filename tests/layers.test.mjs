@@ -26,3 +26,12 @@ test('export accepts supported layers and rejects concurrent and total limits',(
  s=legacySequence('v.mp4',2);s.clips=Array.from({length:17},(_,i)=>({...s.clips[0],id:String(i),timelineStart:i*2}));assert.match(exportIssue(s),/16/);
  assert.deepEqual(layerRect(100,100,'pad',{x:216,y:192,scale:.25,opacity:1}),{width:270,height:270,x:621,y:1017});
 });
+
+import {dragTransform,resizeTransform} from '../src/editor/layers.ts';
+test('preview gestures snap, bypass with Alt, clamp and preserve opposite corner',()=>{
+ assert.equal(dragTransform(identity,4,5,10).x,0);assert.equal(dragTransform(identity,4,5,10,true).x,4);
+ assert.equal(dragTransform(identity,1e8,-1e8,0).x,10800);
+ const rect=layerRect(108,192,'pad',identity);
+ for(let i=0;i<4;i++){const t=resizeTransform(identity,rect,i,(i%2?1:-1)*108,(i>1?1:-1)*192);assert.ok(Math.abs(t.scale-1.1)<1e-8);const r=layerRect(108,192,'pad',t);assert.ok(Math.abs((i%2?r.x:r.x+r.width)-(i%2?rect.x:rect.x+rect.width))<1e-7);}
+ const s=legacySequence('test.mp4',2),m=transformClip(s,s.clips[0].id,dragTransform(identity,100,200,0));const h=changeHistory({past:[],present:{...emptyDocument(),sequence:s},future:[]},{...emptyDocument(),sequence:m});assert.equal(h.past.length,1);assert.deepEqual(redoHistory(undoHistory(h)).present.sequence,m);assert.deepEqual(validateSequence(JSON.parse(JSON.stringify(m))),m);
+});
