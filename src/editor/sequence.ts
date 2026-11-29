@@ -68,3 +68,9 @@ export function supportsLegacyPlayback(s:Sequence,path?:string):boolean {
  const c=s.clips[0],a=c&&s.assets.find(a=>a.id===c.assetId);
  return s.clips.length===1&&a?.kind==='video'&&a.path===path&&c.timelineStart===0&&c.sourceStart===0&&c.sourceEnd===a.duration&&c.volume===1&&!c.transform;
 }
+
+export function relinkAsset(s:Sequence,id:string,replacement:Omit<Asset,'id'>):Sequence {
+ const old=s.assets.find(a=>a.id===id);if(!old||old.kind!==replacement.kind)throw Error('Aynı medya türünde bir dosya seçin.');
+ if(replacement.kind!=='image'&&s.clips.some(c=>c.assetId===id&&c.sourceEnd>replacement.duration))throw Error('Yeni dosya mevcut kliplerin kaynak aralığından kısa.');
+ return validateSequence({...s,assets:s.assets.map(a=>a.id===id?{...replacement,id}:a)});
+}

@@ -35,3 +35,10 @@ test('preview gestures snap, bypass with Alt, clamp and preserve opposite corner
  for(let i=0;i<4;i++){const t=resizeTransform(identity,rect,i,(i%2?1:-1)*108,(i>1?1:-1)*192);assert.ok(Math.abs(t.scale-1.1)<1e-8);const r=layerRect(108,192,'pad',t);assert.ok(Math.abs((i%2?r.x:r.x+r.width)-(i%2?rect.x:rect.x+rect.width))<1e-7);}
  const s=legacySequence('test.mp4',2),m=transformClip(s,s.clips[0].id,dragTransform(identity,100,200,0));const h=changeHistory({past:[],present:{...emptyDocument(),sequence:s},future:[]},{...emptyDocument(),sequence:m});assert.equal(h.past.length,1);assert.deepEqual(redoHistory(undoHistory(h)).present.sequence,m);assert.deepEqual(validateSequence(JSON.parse(JSON.stringify(m))),m);
 });
+
+import {relinkAsset} from '../src/editor/sequence.ts';
+test('relink preserves identity, edits and source offsets and rejects incompatible files',()=>{
+ let s=legacySequence('missing.mp4',4);s=trimClip(s,'source-clip','start',1);s=transformClip(s,'source-clip',{...identity,x:50});
+ const next=relinkAsset(s,'source',{path:'replacement.mp4',kind:'video',duration:5});assert.deepEqual(next.clips,s.clips);assert.equal(next.assets[0].id,'source');assert.equal(s.assets[0].path,'missing.mp4');assert.deepEqual(validateSequence(JSON.parse(JSON.stringify(next))),next);
+ assert.throws(()=>relinkAsset(s,'source',{path:'short.mp4',kind:'video',duration:2}));assert.throws(()=>relinkAsset(s,'source',{path:'wrong.wav',kind:'audio',duration:5}));
+});

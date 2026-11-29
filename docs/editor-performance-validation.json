@@ -1,0 +1,64 @@
+{
+  "before": {
+    "canvasDrawCalls": 135,
+    "playbackAdvanceSeconds": 0.9849000000059603,
+    "seekTwoFrameFenceMedianMs": 9.950000002980232,
+    "sampledSuiteCpuSeconds": 1.6875,
+    "postGcJsHeapBytes": 2610608,
+    "suitePeakWorkingSetBytes": 826707968
+  },
+  "after": {
+    "canvasDrawCalls": 81,
+    "playbackAdvanceSeconds": 0.98479999999702,
+    "seekTwoFrameFenceMedianMs": 9.950000002980232,
+    "sampledSuiteCpuSeconds": 1.390625,
+    "postGcJsHeapBytes": 2626364,
+    "suitePeakWorkingSetBytes": 832282624
+  },
+  "method": "Same synthetic two videos + PNG, low preview quality, one second playback; CPU covers full test suite including frame comparisons. One run each, not a statistical benchmark.",
+  "limitations": [
+    "Actual decoder seek-completion latency not measured; two display-frame fence only",
+    "No demonstrated RAM reduction",
+    "Timeline waveform/thumbnail strips remain deferred",
+    "Native file chooser and live speech recognition not rerun",
+    "120-second real-source profile was interrupted; only completed 30-second results retained"
+  ],
+  "thumbnail": "Visible cards; serial decoder queue; 96 compressed 160x90 entries maximum; cancellation and disposal; browser test verified real images and at most one live video decoder",
+  "render": [
+    {
+      "case": "decode-30",
+      "seconds": 3.813494800007902,
+      "peakWorkingSetBytes": 66818048,
+      "sampledCpuSeconds": 6.09375
+    },
+    {
+      "case": "audio-30",
+      "seconds": 0.7502156999980798,
+      "peakWorkingSetBytes": 32886784,
+      "sampledCpuSeconds": 0.71875
+    },
+    {
+      "case": "decode-scale-30",
+      "seconds": 3.80696820000594,
+      "peakWorkingSetBytes": 69464064,
+      "sampledCpuSeconds": 6.0625
+    },
+    {
+      "case": "decode-encode-30",
+      "seconds": 40.37838989999727,
+      "peakWorkingSetBytes": 402706432,
+      "sampledCpuSeconds": 94.0
+    },
+    {
+      "case": "pipeline-30",
+      "seconds": 41.48438660000102,
+      "peakWorkingSetBytes": 544567296,
+      "sampledCpuSeconds": 102.921875
+    }
+  ],
+  "next_steps": [
+    "Encoding is the dominant cost in this measured 1080p CPU scenario; compare hardware encoding quality and compatibility before enabling",
+    "Use opt-in proxies for demonstrated high-resolution seek bottlenecks; not enabled without decoder latency measurements",
+    "Avoid background timeline waveform generation until bounded disk cache and visible-range scheduling exist"
+  ]
+}

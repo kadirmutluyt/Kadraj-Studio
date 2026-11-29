@@ -44,3 +44,11 @@ window.compareCases=async cases=>{
 
 window.nativeGrant=paths=>invoke('engine',{request:{action:'catalog',paths}});
 window.nativeLayerExport=async request=>{const events=[];const stop=await listen('engine-progress',e=>events.push(e.payload));try{return {result:await invoke('engine',{request}),events};}finally{stop();}};
+
+window.measurePreview=async()=>{
+ window.layer.set(s);window.layer.setEffects([]);window.layer.setCues([]);await wait();window.layer.transport.current.pause();
+ let paints=0;const original=CanvasRenderingContext2D.prototype.drawImage;CanvasRenderingContext2D.prototype.drawImage=function(...args){paints++;return original.apply(this,args);};
+ try{const seeks=[];for(const target of [.1,.8,.2,1.2,.4,1.5,.3,.9]){const start=performance.now();window.layer.transport.current.seek(target);await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));seeks.push(performance.now()-start);}
+ paints=0;window.layer.transport.current.seek(.1);const start=performance.now();window.layer.transport.current.play();await new Promise(r=>setTimeout(r,1000));window.layer.transport.current.pause();return {seekTwoFrameFenceMs:seeks,playbackElapsedMs:performance.now()-start,canvasDrawCalls:paints,timelineAdvance:window.time-.1,quality:'low',note:'seek metric is two display-frame fence, not hardware decoder latency'};
+ }finally{CanvasRenderingContext2D.prototype.drawImage=original;}
+};
