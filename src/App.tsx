@@ -1,5 +1,5 @@
 import {LayerPlayer} from './editor/LayerPlayer';
-import {layered} from './editor/layers';
+import {layered,exportIssue} from './editor/layers';
 import {PreviewVideo} from './editor/PreviewVideo';
 import {previewPath} from './editor/previewSource';
 import {SequencePlayer,type Transport} from './editor/SequencePlayer';
@@ -187,7 +187,7 @@ export default function App() {
     }
   }
   async function exportFile(kind: 'mp4' | 'srt' | 'ass') {
-    if(hasLayers){tasks.notify('warning','Katman/görsel dönüşümlerinin MP4 çıktısı bu aşamada desteklenmiyor.');return;}
+    const issue=multi&&kind==='mp4'?exportIssue(sequence):undefined;if(issue){tasks.notify('warning',issue);return;}
     if (multi && kind!=='mp4' || !multi&&!media) return;
     if(multi&&(sequence.clips.length===0||sequence.clips.length>16)){tasks.notify('error','Birleşik MP4 için toplam 1–16 video/ses klibi gerekir.');return;}
     if (cues.length&&!canExportAlignment(alignment, script)) { tasks.notify('warning','Metni yeniden eşleştirin; geçerli bir altyazı sonucu bulunmuyor.'); return; }
@@ -238,7 +238,7 @@ export default function App() {
   function applyStyle(value:SubtitleStyle){if(styleScope==='selected'&&selected)commit({...doc,cues:cues.map(c=>c.id===selected.id?{...c,style:{...value}}:c)},'style:'+selected.id);else commit({...doc,defaultStyle:{...value},cues:cues.map(c=>({...c,style:undefined}))},'style:all');}
 
   return <main style={{ '--left-width': `${leftWidth}px`, '--right-width': `${rightWidth}px`, '--timeline-height': `${timelineHeight}px` } as CSSProperties}>
-    <header><div className="brand">K<span>▧</span></div><div><h1>Kadraj Studio</h1><p>YEREL ALTYAZI ATÖLYESİ</p></div><div className="project-actions"><small role="status">{projectStore.saveState}</small><button disabled={busy} onClick={()=>void safely(openProject)}>Proje aç</button><button disabled={busy} onClick={()=>void safely(saveProjectCopy)}>Farklı kaydet</button><button disabled={busy||!history.past.length} onClick={undo}>↶</button><button disabled={busy||!history.future.length} onClick={redo}>↷</button></div><span className="privacy">● Videolarınız cihazınızda kalır</span><button className="primary editor-export" disabled={busy||hasLayers||(!multi&&!media)||(multi&&!sequence.clips.length)||(cues.length>0&&!canExportAlignment(alignment,script))} onClick={()=>setExportOpen(true)}>Dışa Aktar</button></header>
+    <header><div className="brand">K<span>▧</span></div><div><h1>Kadraj Studio</h1><p>YEREL ALTYAZI ATÖLYESİ</p></div><div className="project-actions"><small role="status">{projectStore.saveState}</small><button disabled={busy} onClick={()=>void safely(openProject)}>Proje aç</button><button disabled={busy} onClick={()=>void safely(saveProjectCopy)}>Farklı kaydet</button><button disabled={busy||!history.past.length} onClick={undo}>↶</button><button disabled={busy||!history.future.length} onClick={redo}>↷</button></div><span className="privacy">● Videolarınız cihazınızda kalır</span><button className="primary editor-export" disabled={busy||(!multi&&!media)||(multi&&!sequence.clips.length)||(cues.length>0&&!canExportAlignment(alignment,script))} onClick={()=>setExportOpen(true)}>Dışa Aktar</button></header>
     {!isTauri() && <aside className="error">Tarayıcı görünümü. Dosya ve motor işlemleri için <code>npm run tauri dev</code> kullanın.</aside>}
     {projectStore.failed&&isTauri()&&<aside className="error">Yerel proje yükleniyor veya kayıt okunamadı. Hata bildirimi varsa veriyi kontrol edin. <button onClick={()=>void safely(async()=>{if(await confirm('Mevcut düzenlemelerle yeni otomatik kayıt başlatılsın mı? Önceki dosya yedeklenir.'))projectStore.enable();})}>Bu düzenlemelerle kayda devam et</button></aside>}
     {projectStore.loading&&isTauri()&&<div className="project-loading" role="status">Yerel proje yükleniyor…</div>}
@@ -273,7 +273,7 @@ export default function App() {
         </div>
         {media && <button className="preview-fullscreen" onClick={() => void toggleFullscreen()} aria-label={fullscreen ? 'Tam ekrandan çık' : 'Altyazıyla tam ekran önizle'}>{fullscreen ? 'Tam ekrandan çık (Esc)' : '⛶ Tam ekran'}</button>}
         </div><div className="transport"><button disabled={!media&&!multi} aria-label={playing ? 'Duraklat' : 'Oynat'} onClick={() => { if(multi){if(playing)transport.current?.pause();else transport.current?.play();return;} if (video.current) { if (video.current.paused) void video.current.play().catch(error => tasks.reportError(error)); else video.current.pause(); } }}>{playing ? 'Ⅱ' : '▶'}</button><button disabled={!media&&!multi} aria-label="Durdur" onClick={()=>{if(multi)transport.current?.pause();else video.current?.pause();seekTime(0);}}>■</button><input aria-label="Video konumu" type="range" min={0} max={multi?sequence.clips.reduce((n,c)=>Math.max(n,c.timelineStart+c.duration),0):media?.duration??0} step="0.01" value={position} disabled={!media&&!multi} onChange={e => { const value=Number(e.target.value); seekTime(value); }}/><label className="preview-volume">Ses<input disabled={!media&&!multi} aria-label="Ses düzeyi" type="range" min="0" max="1" step=".05" value={previewVolume} onChange={e=>setPreviewVolume(Number(e.target.value))}/></label></div><p className="hint">{time(position)} / {time(multi?sequence.clips.reduce((n,c)=>Math.max(n,c.timelineStart+c.duration),0):media?.duration??0)} · Önizleme yaklaşık; son çıktı libass ile işlenir.</p>
-        {hasLayers&&<p className="hint">Katmanlı önizleme: üst kanal öndedir. MP4 katman export henüz desteklenmiyor. En fazla 2 eşzamanlı video / 4 görsel katman.</p>}<label className="preview-quality">Önizleme kalitesi<select value={quality} onChange={e=>setQuality(e.target.value as PreviewQuality)}>{Object.entries(qualities).map(([key,q])=><option key={key} value={key}>{q.label} · {q.width}×{q.height} · {q.fps} FPS</option>)}</select></label>
+        {hasLayers&&<p className="hint">Katmanlı önizleme: üst kanal öndedir. MP4: katman sırası ve dönüşümler uygulanır. En fazla 2 eşzamanlı video / 4 görsel katman.</p>}<label className="preview-quality">Önizleme kalitesi<select value={quality} onChange={e=>setQuality(e.target.value as PreviewQuality)}>{Object.entries(qualities).map(([key,q])=><option key={key} value={key}>{q.label} · {q.width}×{q.height} · {q.fps} FPS</option>)}</select></label>
         {effects.some(e=>e.enabled) && <p className="hint preview-effect-status">{gpuStatus==='live'?'WebGL2 canlı önizleme':gpuStatus==='unavailable'?'GPU kullanılamıyor · Efektsiz önizleme; MP4 efektleri korunur':'Video karesi bekleniyor'}</p>}
       </section>
       <Splitter label="Sağ panel genişliği" value={rightWidth} min={220} max={420} reverse onChange={setRightWidth}/>
@@ -296,7 +296,7 @@ export default function App() {
       {!!doc.importWarnings?.length&&<details className="alignment-notice"><summary>⚠ {doc.importWarnings.length} kelime zamanlaması kontrol gerektiriyor</summary>{doc.importWarnings.slice(0,100).map((w,i)=><p key={i}>{w}</p>)}</details>}
       <SubtitleTimeline document={timelineDraft??editDoc} duration={duration} position={position} playing={playing} selected={selectedId} disabled={engineBusy} onSelect={selectCue} onSeek={seekTime} onGesture={timelineGesture} onPreview={setTimelineDraft} onCommit={next=>commit(next)} onError={message=>tasks.notify('warning',message)}/>
     </section>
-    {exportOpen&&(media||multi)&&<ExportDialog media={multi?{fps:30}:media!} sequenceClips={multi?sequence.clips.length:undefined} fit={preset.fit} busy={busy} onFit={fit=>setPreset(p=>({...p,fit}))} onClose={()=>setExportOpen(false)} onExport={()=>{setExportOpen(false);void safely(()=>exportFile('mp4'));}}/>}
+    {exportOpen&&(media||multi)&&<ExportDialog media={multi?{fps:30}:media!} sequenceClips={multi?sequence.clips.length:undefined} sequenceError={multi?exportIssue(sequence):undefined} fit={preset.fit} busy={busy} onFit={fit=>setPreset(p=>({...p,fit}))} onClose={()=>setExportOpen(false)} onExport={()=>{setExportOpen(false);void safely(()=>exportFile('mp4'));}}/>}
     <TaskCenter/>
   </main>;
 }

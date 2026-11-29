@@ -2,7 +2,7 @@ import {useEffect,useRef,useState} from 'react';
 import type {PlayerProps} from './SequencePlayer';
 import {compileSequence} from './sequence';
 import {PlaybackClock} from './playback';
-import {identity} from './layers';
+import {identity,layerRect} from './layers';
 import {qualities} from '../effects/particles';
 import {EffectGPU} from '../effects/gpu';
 import {drawSubtitle,layoutSubtitle} from '../subtitles/layout';
@@ -38,8 +38,8 @@ export function LayerPlayer(props:PlayerProps){
    paint.globalAlpha=1;paint.fillStyle='black';paint.fillRect(0,0,q.width,q.height);
    if(ready)for(const item of [...visual].reverse()){
     const r=resources.get(item.clipId)!,w=r instanceof HTMLVideoElement?r.videoWidth:(r as HTMLImageElement).naturalWidth,h=r instanceof HTMLVideoElement?r.videoHeight:(r as HTMLImageElement).naturalHeight;
-    const c=p.sequence.clips.find(c=>c.id===item.clipId)!,t=c.transform??identity,k=(p.settings.fit==='crop'?Math.max(q.width/w,q.height/h):Math.min(q.width/w,q.height/h))*t.scale;
-    paint.globalAlpha=t.opacity;paint.drawImage(r as CanvasImageSource,(q.width-w*k)/2+t.x*q.width/1080,(q.height-h*k)/2+t.y*q.height/1920,w*k,h*k);
+    const c=p.sequence.clips.find(c=>c.id===item.clipId)!,t=c.transform??identity,rect=layerRect(w,h,p.settings.fit,t),factor=q.width/1080;
+    paint.globalAlpha=t.opacity;paint.drawImage(r as CanvasImageSource,rect.x*factor,rect.y*factor,rect.width*factor,rect.height*factor);
    }
    ctx.clearRect(0,0,q.width,q.height);
    try{if(p.settings.effects.some(e=>e.enabled)){gpu??=new EffectGPU(effectCanvas);gpu.prepare(p.settings.effects,()=>draw(),e=>fail(String(e)));gpu.draw(composition,p.settings.effects,p.settings.quality,'pad',clock.time);ctx.drawImage(effectCanvas,0,0);}else {gpu?.dispose();gpu=undefined;ctx.drawImage(composition,0,0);}}

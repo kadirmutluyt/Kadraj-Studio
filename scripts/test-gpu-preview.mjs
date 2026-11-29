@@ -32,10 +32,11 @@ try {
     const rendered=spawnSync(resolve('.venv/Scripts/python.exe'),['scripts/render-subtitle-layouts.py'],{input:JSON.stringify(payload.result.value),encoding:'utf8',windowsHide:true});
     if(rendered.status!==0)throw Error(rendered.stderr||rendered.stdout);
   }
+  if(suite==='layer-preview'){const r=spawnSync(resolve('.venv/Scripts/python.exe'),['scripts/render-layer-comparison.py'],{windowsHide:true,encoding:'utf8'});if(r.status)throw Error(r.stderr);}
   if(suite==='timeline-ui')await (await import('./test-timeline-cdp.mjs')).testTimeline(send);
   monitor=spawn(resolve('.venv/Scripts/python.exe'),['scripts/windows_metrics.py',String(process_.pid),metricsPath],{windowsHide:true,stdio:'inherit'});
   const before=await send('Runtime.getHeapUsage');
-  const response=await send('Runtime.evaluate',{expression:'window.runTests()',awaitPromise:true,returnByValue:true});
+  const response=await send('Runtime.evaluate',{expression:suite==='layer-preview'?"window.runTests().then(async result=>({...result,exportComparison:await window.compareCases(await(await fetch('/test-output/layer-export/cases.json')).json())}))":'window.runTests()',awaitPromise:true,returnByValue:true});
   if(response.exceptionDetails){const debug=await send('Runtime.evaluate',{expression:'JSON.stringify({prepared:window.prepared?.at(-1)?.cue.layout,drawn:window.debugBox,image:document.querySelector(\"canvas\")?.toDataURL()})'});const data=JSON.parse(debug.result.value||'{}');if(data.image)await writeFile(resolve('test-output/subtitle-render/actual.png'),Buffer.from(data.image.split(',')[1],'base64'));delete data.image;console.error(JSON.stringify(data));throw Error(JSON.stringify(response.exceptionDetails));}
   await send('HeapProfiler.collectGarbage');const after=await send('Runtime.getHeapUsage');
   await writeFile(metricsPath+'.stop','stop');await new Promise(r=>monitor.once('exit',r));

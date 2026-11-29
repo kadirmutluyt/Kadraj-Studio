@@ -7,7 +7,7 @@ Windows 10/11 için yerel Türkçe altyazı ve video düzenleyicisi. React + Typ
 - `codex/multitrack-foundation`: güncel geliştirme dalı; çoklu medya düzenleme ve ortak zaman ekseninde gerçek zamanlı önizleme dahil.
 - `main`: mevcut temel dal; tek video/altyazı editörü geliştirmelerini içerir (`5558d0f`). Çok kanallı geliştirmeler bu dala birleştirilmemiştir. GitHub yedeği `main` ve `codex/multitrack-foundation` dallarında tutulur.
 
-**Birleşik çok klipli MP4 export:** toplam en fazla 16 video/ses klibi, tek eşzamanlı video, 1080×1920 ve sabit 30 FPS. Trim/split, boşluklar, klip ses seviyeleri, ortak timeline altyazıları ve efekt stack'i mevcut export penceresine bağlıdır. Üst işlem çubuğundan iptal edilebilir; eski çıktı yalnız doğrulanmış başarıda değiştirilir. Tek video eski export yolunu kullanır. Çoklu modda SRT/ASS ve otomatik altyazı üretimi henüz etkin değildir.
+**Birleşik çok klipli MP4 export:** toplam en fazla 16 video/görsel/ses klibi, aynı anda 2 video ve toplam 4 görsel katman, 1080×1920 ve sabit 30 FPS. Trim/split, boşluklar, klip ses seviyeleri, ortak timeline altyazıları ve efekt stack'i mevcut export penceresine bağlıdır. Üst işlem çubuğundan iptal edilebilir; eski çıktı yalnız doğrulanmış başarıda değiştirilir. Tek video eski export yolunu kullanır. Çoklu modda SRT/ASS ve otomatik altyazı üretimi henüz etkin değildir.
 
 Dağıtılabilir sidecar/installer paketi hazır değildir. Önceden üretilmiş EXE güncel kaynakla aynı olmayabilir; geliştirme için aşağıdaki Tauri dev komutunu kullanın. Son geliştirmeler için production EXE/MSI oluşturulmadı.
 
@@ -20,7 +20,7 @@ Dağıtılabilir sidecar/installer paketi hazır değildir. Önceden üretilmiş
 - **Animasyonlar:** Pop, Fade, Slide Up, Word Highlight; canlı önizleme ve desteklenen tek video MP4 çıktısında uygulanır. Canvas/libass font çizimi birebir aynı değildir. SRT stil/animasyon taşımaz.
 - **Efektler:** sıralanabilir Vignette ve Floating Dust stack'i, parametreler, aç/kapat/sil, JSON preset kaydet/yükle. WebGL2 canlı önizleme; Düşük/Dengeli/Yüksek kalite gerçekten çözünürlük/FPS/parçacık yükünü sınırlar. Efektler altyazının altında kalır; her ayar değişiminde FFmpeg çalıştırılmaz.
 - **Timeline:** video, ses ve altyazı kanalları; sürükle-bırak, taşıma, kenarlardan trim, playhead'de split, seçim/Delete/Escape, snapping, Ctrl+tekerlek zoom, yatay kaydırma, oynatma takibi ve undo/redo.
-- **Çoklu klip önizleme:** ortak playhead, ardışık videolar, kaynak ofsetleri, boşlukta boş görüntü, eşzamanlı ses klipleri ve klip ses seviyeleri. Aynı anda bir video ve en fazla 16 ses klibi; üst üste video katmanları desteklenmez. Kesintisiz klip geçişi veya örnek hassasiyetinde ses miksajı vaat edilmez.
+- **Çoklu klip önizleme:** ortak playhead, ardışık videolar, kaynak ofsetleri, boşlukta boş görüntü, eşzamanlı ses klipleri ve klip ses seviyeleri. Aynı anda 2 video, toplam 4 görsel katman ve en fazla 16 ses klibi desteklenir. Kesintisiz klip geçişi veya örnek hassasiyetinde ses miksajı vaat edilmez.
 - **Oynatma kontrolleri:** tek video ve çoklu klipte yerel HTML video kontrolleri gizlidir. Özel oynat/duraklat, durdur, seek, süre ve önizleme ses sürgüsü kullanılır. Trim/undo/redo sırasında hazır kaynak önizlemesi korunur; tam ekran altyazı katmanını içerir.
 - **Kayıt ve bildirim:** yerel otomatik proje kaydı, yedek/kurtarma, Farklı kaydet/Proje aç, eski tek video projeleri; medya dosyaları projeye gömülmez. Üst işlem ilerlemesi ve süreli başarı/hata bildirimleri korunur.
 
@@ -30,7 +30,7 @@ PNG/JPG/JPEG/WebP dosyaları medya kütüphanesine topluca alınabilir. Varsayı
 
 Bu aşamada aynı anda en fazla **2 video, toplam 4 görsel katman (videolar dahil) ve 16 ses** önizlenir. Görsel içe aktarmada 32 megapiksel sınırı vardır. Sınır aşımında içerik atlanmaz, oynatma açık hatayla durur. Mouse ile önizleme üzerinden taşıma/boyutlandırma tutamaçları henüz yoktur.
 
-**Görsel içeren, üst üste video kullanan veya gerçek konum/ölçek/opaklık dönüşümü içeren projelerde MP4 export desteklenmez ve engellenir.** Python motoru da aynı durumları reddeder; eski çıktı korunur. Etkisiz dönüşüm (0,0,1,1) ve normal tek/ardışık video export'u çalışır. Katmanlı export ve önizleme/export karşılaştırması sonraki aşamadır.
+**Katmanlı MP4 export:** PNG/WebP alfa, kanal sırası, X/Y, ölçek ve opaklık FFmpeg kompozisyonuna uygulanır. Sesler mikslenir; efektler ve ASS altyazıları nihai kompozisyona uygulanır. Normal tek/ardışık video eski hızlı yolu korur. Katmanlı yolda kare olmayan pikseller, döndürme metadatası ve ölçek sonrası 32 megapikseli aşan katmanlar açık hata verir. Canvas/libass çizimi ve raster yuvarlaması nedeniyle piksel eşitliği beklenmez; gerçek kare karşılaştırmaları konum, görünürlük ve katman sırasını denetler.
 
 ## Windows kurulumu
 
@@ -60,7 +60,7 @@ Aktivasyon gerekmez. Python/npm/Rust sürümleri ilgili requirements lock dosyal
 2. Tek video modunda modeli indirin, Otomatik veya Metinle Eşleştir'i çalıştırın. Tahmini zamanları kontrol edin; zamanlanmamış kelimeler raporda/projede korunur.
 3. Altyazı metnini, gruplamayı, zamanları, stil/animasyonları düzenleyin. Efektleri ayrı stack'te ayarlayın. Kullanıcı preset'leri ve proje `projects/` altında yerel saklanır; video yollarının erişilebilir kalması gerekir.
 4. Desteklenen tek video akışında sağ üstteki **Dışa Aktar**: MP4, H.264/AAC, 1080×1920, CRF 20, kaynağa göre FPS. Siyah dolgu tüm görüntüyü korur; merkezden kırp kenarları keser. Önizleme kalite ayarı export kalitesini değiştirmez. SRT/ASS düğmeleri altyazı araçlarındadır.
-5. Trim/split veya çoklu medya kurgusunu proje olarak kaydedebilirsiniz; **bu kurgu için MP4 export toplam 16 kliple sınırlıdır**. Üst üste video katmanları açık hata verir.
+5. Trim/split veya çoklu medya kurgusunu proje olarak kaydedebilirsiniz; **bu kurgu için MP4 export toplam 16 kliple sınırlıdır**. Eşzamanlı 2 video / toplam 4 görsel katman sınırı uygulanır.
 
 ## Testler
 

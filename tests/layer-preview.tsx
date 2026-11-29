@@ -1,9 +1,10 @@
+import {listen} from '@tauri-apps/api/event';
 import {invoke,convertFileSrc,isTauri} from '@tauri-apps/api/core';
 import React,{useRef,useState} from 'react';import {createRoot} from 'react-dom/client';
 import {LayerPlayer} from '/src/editor/LayerPlayer';import {yellow} from '/src/subtitles/style';
 const clip=(id,asset,track,transform)=>({id,assetId:asset,trackId:track,timelineStart:0,sourceStart:0,sourceEnd:2,duration:2,volume:.2,transform});
 const s={version:1,assets:[{id:'red',kind:'video',path:'/test-output/playback/red.mp4',duration:2},{id:'blue',kind:'video',path:'/test-output/playback/blue.mp4',duration:2},{id:'png',kind:'image',path:'/test-output/layer-preview/alpha.png',duration:5}],tracks:[{id:'top',kind:'video',name:'Top'},{id:'middle',kind:'video',name:'Middle'},{id:'bottom',kind:'video',name:'Bottom'},{id:'sub',kind:'subtitle',name:'Sub'}],clips:[clip('red','red','bottom'),clip('blue','blue','middle',{x:0,y:0,scale:.5,opacity:1}),clip('png','png','top',{x:0,y:0,scale:.5,opacity:1})]};
-function App(){const [sequence,set]=useState(s),transport=useRef(null);window.layer={set,transport};return <div style={{position:'relative',width:270,height:480}}><LayerPlayer sequence={sequence} transport={transport} url={p=>isTauri()?convertFileSrc(p):p} onTime={t=>window.time=t} onPlaying={()=>{}} onError={e=>window.error=e} cues={[]} base={yellow} settings={{effects:[],fit:'pad',quality:'low'}}/></div>}
+function App(){const [sequence,set]=useState(s),[fit,setFit]=useState('pad'),[effects,setEffects]=useState([]),[cues,setCues]=useState([]),[base,setBase]=useState(yellow),transport=useRef(null);window.layer={set,transport,setFit,setEffects,setCues,setBase};return <div style={{position:'relative',width:270,height:480}}><LayerPlayer sequence={sequence} transport={transport} url={p=>isTauri()?convertFileSrc(p):p} onTime={t=>window.time=t} onPlaying={()=>{}} onError={e=>window.error=e} cues={cues} base={base} settings={{effects,fit,quality:'low'}}/></div>}
 const mount=()=>createRoot(document.getElementById('root')).render(<App/>);
 if(!isTauri())mount();
 window.setupNative=async paths=>{const result=await invoke('engine',{request:{action:'catalog',paths}});if(result.assets.some(a=>a.error))throw Error(JSON.stringify(result));s.assets.forEach((a,i)=>a.path=result.assets[i].path);mount();};
@@ -26,3 +27,20 @@ window.runTests=async()=>{
  window.layer.transport.current.play();await until(()=>window.time>.55);assert(window.time>.5,'shared play');window.layer.transport.current.pause();
  assert(!window.error,window.error);return {status:'passed',checks:['two video layers','PNG transparency','channel order','X/Y position','scale','half opacity','opacity','seek and playback','gap']};
 };
+
+window.compareCases=async cases=>{
+ const comparisons=[];
+ for(const c of cases){
+  window.layer.setFit(c.fit);window.layer.setEffects(c.effects??[]);window.layer.setCues(c.cues??[]);window.layer.setBase({...yellow,...c.style});window.layer.set(c.sequence);await wait();window.layer.transport.current.seek(c.time);
+  const expected=new Image();expected.crossOrigin='anonymous';expected.src=isTauri()?convertFileSrc(c.frame):c.frame;await expected.decode();
+  const ref=document.createElement('canvas');ref.width=270;ref.height=480;const rc=ref.getContext('2d');rc.drawImage(expected,0,0);const pixels=rc.getImageData(0,0,270,480).data;
+  let mae=Infinity,probe=Infinity;
+  await until(()=>{const actual=document.querySelector('canvas').getContext('2d').getImageData(0,0,270,480).data;let sum=0;for(let i=0;i<pixels.length;i++)if(i%4!==3)sum+=Math.abs(actual[i]-pixels[i]);mae=sum/(270*480*3);
+   probe=0;for(const [x,y] of [[20,40],[135,240],[189,288],[135,150],[200,288]])for(let k=0;k<3;k++){const i=(y*270+x)*4+k;probe=Math.max(probe,Math.abs(actual[i]-pixels[i]));}return mae<5&&probe<40;
+  });comparisons.push({name:c.name,mae,probe});
+ }
+ return {status:'passed',comparisons};
+};
+
+window.nativeGrant=paths=>invoke('engine',{request:{action:'catalog',paths}});
+window.nativeLayerExport=async request=>{const events=[];const stop=await listen('engine-progress',e=>events.push(e.payload));try{return {result:await invoke('engine',{request}),events};}finally{stop();}};

@@ -14,6 +14,7 @@ from engine.subtitles import validate_cues, settings, ass
 from engine.subtitle_styles import advanced_ass
 from engine.effects import validate_stack
 from engine.progress import report
+from engine.composition import transform, layered_graph, IDENTITY
 
 
 def plan(sequence):
@@ -30,24 +31,29 @@ def plan(sequence):
     lanes = {}
     videos = []
     for c in clips:
-        if c.get('transform') is not None and c['transform'] != dict(x=0,y=0,scale=1,opacity=1):raise ValueError('Katman dönüşümlerinin MP4 çıktısı henüz desteklenmiyor')
+        transform(c)
         if c.get('assetId') not in assets or c.get('trackId') not in tracks:raise ValueError('Klip medya/kanal referansı bulunamadı')
         a, t = assets[c['assetId']], tracks[c['trackId']]
-        if a['kind']=='image':raise ValueError('Görsel katmanlarının MP4 çıktısı henüz desteklenmiyor')
+
         values = [c[k] for k in ('timelineStart', 'sourceStart', 'sourceEnd', 'duration', 'volume')]
-        if (c['id'] in ids or a['kind'] not in ('video', 'audio') or a['kind'] != t['kind']
+        if (c['id'] in ids or a['kind'] not in ('video', 'audio', 'image') or ('video' if a['kind']=='image' else a['kind']) != t['kind']
                 or not all(type(v) in (float, int) and math.isfinite(v) for v in values)
                 or c['timelineStart'] < 0 or c['sourceStart'] < 0 or c['duration'] <= 0
                 or abs(c['sourceEnd']-c['sourceStart']-c['duration']) > 1e-7
-                or c['sourceEnd'] > a['duration'] or not 0 <= c['volume'] <= 1):
+                or (a['kind']!='image' and c['sourceEnd'] > a['duration']) or not 0 <= c['volume'] <= 1):
             raise ValueError('Geçersiz klip zamanı veya referansı')
         ids.add(c['id'])
         lanes.setdefault(c['trackId'], []).append(c)
         if a['kind'] == 'video': videos.append(c)
-    for lane in [*lanes.values(), videos]:
+    for lane in lanes.values():
         lane.sort(key=lambda c: c['timelineStart'])
         if any(b['timelineStart'] < a['timelineStart']+a['duration']-1e-7 for a,b in zip(lane,lane[1:])):
-            raise ValueError('Çakışan klipler / eşzamanlı video desteklenmiyor')
+            raise ValueError('Aynı kanalda çakışan klipler desteklenmiyor')
+    for time in sorted({c['timelineStart'] for c in clips}):
+        active=[c for c in clips if c['timelineStart']<=time<c['timelineStart']+c['duration']]
+        if sum(assets[c['assetId']]['kind']=='video' for c in active)>2 or sum(assets[c['assetId']]['kind']!='audio' for c in active)>4:
+            raise ValueError('Aynı anda en fazla 2 video ve toplam 4 görsel katman destekleniyor')
+    videos.sort(key=lambda c:c['timelineStart'])
     return assets, clips, videos, max(c['timelineStart']+c['duration'] for c in clips)
 
 
@@ -69,34 +75,41 @@ def export_sequence(sequence, output, cues, raw, emit, effects=None):
             if p.returncode: raise ValueError('Medya okunamadı: '+str(paths[aid]))
             info[aid] = json.loads(p.stdout)
         data = info[aid]
-        if c['sourceEnd'] > float(data['format']['duration'])+.05:
+        if assets[aid]['kind']!='image' and c['sourceEnd'] > float(data['format']['duration'])+.05:
             raise ValueError('Klip gerçek medya süresini aşıyor')
-        if not any(s['codec_type'] == assets[aid]['kind'] for s in data['streams']):
+        if not any(s['codec_type'] == ('video' if assets[aid]['kind']=='image' else assets[aid]['kind']) for s in data['streams']):
             raise ValueError('Beklenen medya akışı yok')
     with tempfile.TemporaryDirectory(prefix='kadraj-sequence-', dir=target.parent) as folder:
         work = Path(folder)
         args, graph, sounds, video_labels = [], [], [], []
         for i,c in enumerate(clips):
-            args += ['-ss', str(c['sourceStart']), '-t', str(c['duration']), '-i', str(paths[c['assetId']])]
+            if assets[c['assetId']]['kind']=='image':
+                args += ['-loop','1','-framerate','30','-t',str(c['duration']),'-i',str(paths[c['assetId']])]
+            else:
+                args += ['-ss', str(c['sourceStart']), '-t', str(c['duration']), '-i', str(paths[c['assetId']])]
             if any(s['codec_type']=='audio' for s in info[c['assetId']]['streams']):
                 delay = round(c['timelineStart']*48000)
                 graph.append(f'[{i}:a:0]atrim=duration={c["duration"]},asetpts=PTS-STARTPTS,aresample=48000,aformat=channel_layouts=stereo,volume={c["volume"]},adelay={delay}S:all=1[a{i}]')
                 sounds.append(f'[a{i}]')
-        cursor = 0
-        for c in videos:
-            gap = c['timelineStart']-cursor
-            if gap > 1e-7:
-                label = f'g{len(video_labels)}'
-                graph.append(f'color=c=black:s=1080x1920:r=30:d={gap}[{label}]')
-                video_labels.append(f'[{label}]')
-            i = clips.index(c)
-            graph.append(f'[{i}:v:0]setpts=PTS-STARTPTS,{video_filters(style["fit"], [], work, duration)},fps=30,format=yuv420p,tpad=stop_mode=clone:stop_duration={c["duration"]},trim=duration={c["duration"]},settb=AVTB[v{i}]')
-            video_labels.append(f'[v{i}]')
-            cursor = c['timelineStart']+c['duration']
-        if duration-cursor > 1e-7:
-            graph.append(f'color=c=black:s=1080x1920:r=30:d={duration-cursor}[tail]')
-            video_labels.append('[tail]')
-        graph.append(''.join(video_labels)+f'concat=n={len(video_labels)}:v=1:a=0[cut]')
+        layered = any(assets[c['assetId']]['kind']=='image' or transform(c)!=IDENTITY for c in clips) or any(b['timelineStart']<a['timelineStart']+a['duration'] for a,b in zip(videos,videos[1:]))
+        if layered:
+            graph.extend(layered_graph(sequence, clips, assets, info, style['fit'], duration))
+        else:
+            cursor = 0
+            for c in videos:
+                gap = c['timelineStart']-cursor
+                if gap > 1e-7:
+                    label = f'g{len(video_labels)}'
+                    graph.append(f'color=c=black:s=1080x1920:r=30:d={gap}[{label}]')
+                    video_labels.append(f'[{label}]')
+                i = clips.index(c)
+                graph.append(f'[{i}:v:0]setpts=PTS-STARTPTS,{video_filters(style["fit"], [], work, duration)},fps=30,format=yuv420p,tpad=stop_mode=clone:stop_duration={c["duration"]},trim=duration={c["duration"]},settb=AVTB[v{i}]')
+                video_labels.append(f'[v{i}]')
+                cursor = c['timelineStart']+c['duration']
+            if duration-cursor > 1e-7:
+                graph.append(f'color=c=black:s=1080x1920:r=30:d={duration-cursor}[tail]')
+                video_labels.append('[tail]')
+            graph.append(''.join(video_labels)+f'concat=n={len(video_labels)}:v=1:a=0[cut]')
         from engine.effects import filters
         post = filters(effects, work, duration, 1080, 1920)
         if cues:

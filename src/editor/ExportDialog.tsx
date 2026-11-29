@@ -1,14 +1,14 @@
 import {useEffect,useRef} from 'react';
 import type {Media,Preset} from '../types';
-interface Props{media:Pick<Media,'fps'>;sequenceClips?:number;fit:Preset['fit'];busy:boolean;onFit:(fit:Preset['fit'])=>void;onClose:()=>void;onExport:()=>void}
-export function ExportDialog({media,sequenceClips,fit,busy,onFit,onClose,onExport}:Props){
+interface Props{media:Pick<Media,'fps'>;sequenceClips?:number;sequenceError?:string;fit:Preset['fit'];busy:boolean;onFit:(fit:Preset['fit'])=>void;onClose:()=>void;onExport:()=>void}
+export function ExportDialog({media,sequenceClips,sequenceError,fit,busy,onFit,onClose,onExport}:Props){
  const ref=useRef<HTMLDialogElement>(null);
  useEffect(()=>{const dialog=ref.current!;dialog.showModal();return()=>dialog.close();},[]);
  return <dialog ref={ref} className="export-dialog" aria-labelledby="export-heading" onCancel={e=>{e.preventDefault();if(!busy)onClose();}}>
  <h2 id="export-heading">Video dışa aktar</h2><p className="hint">MP4 · H.264 video · AAC ses</p>
  <dl><dt>Çözünürlük</dt><dd>1080 × 1920 · Dikey</dd><dt>FPS</dt><dd>{sequenceClips!==undefined?'Sabit 30 FPS · Timeline':'Kaynağa göre'}{media.fps>0?` · ${media.fps.toFixed(2)} FPS`:''}</dd><dt>Kalite</dt><dd>Yüksek · CRF 20</dd></dl><p className="hint">Bu sürümde çözünürlük, FPS ve kalite motor tarafından belirlenir. Önizleme kalitesi çıktıyı değiştirmez.</p>
- {sequenceClips!==undefined&&<p role="status">{sequenceClips}/16 toplam video ve ses klibi. Tek eşzamanlı video desteklenir.</p>}<label>Görüntü yerleşimi<select value={fit} disabled={busy} onChange={e=>onFit(e.target.value as Preset['fit'])}><option value="pad">Tam görüntü · siyah dolgu</option><option value="crop">Doldur · merkezden kırp</option></select></label>
+ {sequenceClips!==undefined&&<p role="status">{sequenceClips}/16 toplam video/görsel/ses klibi. Aynı anda 2 video / 4 görsel katman.</p>}{sequenceError&&<p role="alert">{sequenceError}</p>}<label>Görüntü yerleşimi<select value={fit} disabled={busy} onChange={e=>onFit(e.target.value as Preset['fit'])}><option value="pad">Tam görüntü · siyah dolgu</option><option value="crop">Doldur · merkezden kırp</option></select></label>
  <p className="hint">{fit==='pad'?'Görüntünün tamamı korunur; kalan alan siyah doldurulur.':'Görüntü oranı korunur; sığmayan kenarlar merkezden kırpılır.'}</p>
- <div className="row"><button disabled={busy} onClick={onClose}>Vazgeç</button><button className="primary" disabled={busy||(sequenceClips!==undefined&&(sequenceClips<1||sequenceClips>16))} onClick={onExport}>Konum seç ve dışa aktar</button></div>
+ <div className="row"><button disabled={busy} onClick={onClose}>Vazgeç</button><button className="primary" disabled={busy||!!sequenceError||(sequenceClips!==undefined&&(sequenceClips<1||sequenceClips>16))} onClick={onExport}>Konum seç ve dışa aktar</button></div>
  </dialog>;
 }

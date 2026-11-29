@@ -1,5 +1,6 @@
 import copy, json, subprocess, tempfile, time, unittest
 from pathlib import Path
+from unittest.mock import patch
 import numpy as np
 from engine.sequence_export import export_sequence, plan
 from engine.media import executable, FLAGS, probe
@@ -17,7 +18,9 @@ class SequenceExportTests(unittest.TestCase):
    assets=[dict(id=n,path=str(p/(n+ext)),kind=k,duration=1) for n,ext,k in [('red','.mp4','video'),('blue','.mp4','video'),('music','.wav','audio')]]
    def clip(id,asset,start,source,end,volume=1):return dict(id=id,assetId=asset,trackId='a' if asset=='music' else 'v',timelineStart=start,sourceStart=source,sourceEnd=end,duration=end-source,volume=volume)
    s=dict(version=1,assets=assets,tracks=[dict(id='v',kind='video'),dict(id='a',kind='audio')],clips=[clip('r1','red',0,.2,.4,.5),clip('r2','red',.2,.4,.6,.5),clip('b','blue',.7,.1,.6,0),clip('m','music',.1,.2,.5,.25)])
-   begin=time.monotonic();out=p/'out.mp4';export_sequence(s,out,[],{},lambda *a,**k:None)
+   begin=time.monotonic();out=p/'out.mp4'
+   with patch('engine.sequence_export.layered_graph',side_effect=AssertionError('Ordinary cuts must retain concat fast path')):
+    export_sequence(s,out,[],{},lambda *a,**k:None)
    print('sequence real render seconds',round(time.monotonic()-begin,3))
    self.assertAlmostEqual(probe(out)['duration'],1.2,delta=.08)
    for t,channel in [(.1,0),(.3,0),(.55,None),(.9,2)]:
@@ -61,13 +64,11 @@ class SequenceExportTests(unittest.TestCase):
    self.assertEqual(completed.returncode,0,completed.stderr)
    self.assertTrue(json.loads(completed.stdout.splitlines()[-1])['data']['verified'])
    # Guard before probing/rendering: unsupported composition cannot touch old output.
-   for mutate in ('image','transform','overlap'):
+   for mutate in ('scale','opacity','overlap'):
     unsupported=copy.deepcopy(s)
-    if mutate=='image':unsupported['assets'][0]['kind']='image'
-    elif mutate=='transform':unsupported['clips'][0]['transform']=dict(x=20,y=0,scale=1,opacity=1)
-    else:
-     unsupported['tracks'].append(dict(id='upper',kind='video'))
-     unsupported['clips'][2]['trackId']='upper';unsupported['clips'][2]['timelineStart']=0
+    if mutate=='scale':unsupported['clips'][0]['transform']=dict(x=0,y=0,scale=11,opacity=1)
+    elif mutate=='opacity':unsupported['clips'][0]['transform']=dict(x=0,y=0,scale=1,opacity=2)
+    else:unsupported['clips'][2]['timelineStart']=0
     saved=out.read_bytes()
     with self.assertRaises(ValueError):export_sequence(unsupported,out,[],{},lambda *a:None)
     self.assertEqual(saved,out.read_bytes())
