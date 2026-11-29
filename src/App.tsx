@@ -190,7 +190,7 @@ export default function App() {
   async function exportFile(kind: 'mp4' | 'srt' | 'ass') {
     const issue=multi&&kind==='mp4'?exportIssue(sequence):undefined;if(issue){tasks.notify('warning',issue);return;}
     if (multi && kind!=='mp4' || !multi&&!media) return;
-    if(multi&&(sequence.clips.length===0||sequence.clips.length>16)){tasks.notify('error','Birleşik MP4 için toplam 1–16 video/ses klibi gerekir.');return;}
+    if(multi&&(sequence.clips.length===0)){tasks.notify('error','Birleşik MP4 için toplam en az bir video/ses klibi gerekir.');return;}
     if (cues.length&&!canExportAlignment(alignment, script)) { tasks.notify('warning','Metni yeniden eşleştirin; geçerli bir altyazı sonucu bulunmuyor.'); return; }
     const invalid=timing.issues.filter(i=>!i.repaired);
     if(!timing.valid.length&&(kind!=='mp4'||cues.length>0)){tasks.notify('error','Dışa aktarılabilecek geçerli altyazı yok. İşaretli blokları düzeltin.');return;}
@@ -225,7 +225,7 @@ export default function App() {
     setAssetErrors({});setMedia(undefined);setPosition(0);setPlaying(false);setProjectSource(project.media?.path);
     setHistory({past:[],present:project.document,future:[]});setPreset(project.settings as unknown as Preset);setEffects(project.effects as Effect[]);setScript(project.script);setAlignment(project.alignment as AlignmentResult|undefined);setSelectedId(undefined);
     if(project.document.sequence)await checkAssets(project.document.sequence.assets);
-    if(project.document.sequence&&!supportsLegacyPlayback(project.document.sequence,project.media?.path)){tasks.notify('warning','Çok kanallı kurgu yüklendi. MP4: 30 FPS, toplam en fazla 16 klip.');return;}
+    if(project.document.sequence&&!supportsLegacyPlayback(project.document.sequence,project.media?.path)){tasks.notify('warning','Çok kanallı kurgu yüklendi. MP4: 30 FPS, parçalı render.');return;}
     if(project.media){const result=await task<Media>({action:'import',path:project.media.path});if(result)setMedia(result);else tasks.notify('error','Proje düzenlemeleri yüklendi ancak kaynak video açılamadı. Kaynak yolu ve dosyayı kontrol edin.');}
   }
   const projectStore=useProject(projectSnapshot,restoreProject);

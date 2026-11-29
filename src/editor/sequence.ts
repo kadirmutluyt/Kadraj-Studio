@@ -12,7 +12,7 @@ const validId=(s:unknown):s is string=>typeof s==='string'&&s.length>0&&s.length
 const fail=():never=>{throw Error('Geçersiz kanal/klip verisi. Kaynak aralığını ve çakışmaları kontrol edin.');};
 export function validateSequence(value:unknown):Sequence {
  const s=value as Sequence;
- if(!s||s.version!==1||!Array.isArray(s.assets)||!Array.isArray(s.tracks)||!Array.isArray(s.clips)||s.assets.length>10000||s.tracks.length>128||s.clips.length>10000)fail();
+ if(!s||s.version!==1||!Array.isArray(s.assets)||!Array.isArray(s.tracks)||!Array.isArray(s.clips)||s.tracks.length>128)fail();
  const assets=new Map<string,Asset>(),tracks=new Map<string,Track>(),ids=new Set<string>();
  for(const a of s.assets){if(!a||!validId(a.id)||assets.has(a.id)||!['video','audio','image'].includes(a.kind)||typeof a.path!=='string'||!a.path.trim()||/^(https?:|data:|blob:)/i.test(a.path)||!finite(a.duration)||a.duration<=0)fail();assets.set(a.id,a);}
  for(const t of s.tracks){if(!t||!validId(t.id)||tracks.has(t.id)||!['video','audio','subtitle'].includes(t.kind)||typeof t.name!=='string')fail();tracks.set(t.id,t);}

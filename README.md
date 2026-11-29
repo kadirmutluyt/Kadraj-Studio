@@ -7,7 +7,7 @@ Windows 10/11 için yerel Türkçe altyazı ve video düzenleyicisi. React + Typ
 - `codex/multitrack-foundation`: güncel geliştirme dalı; çoklu medya düzenleme ve ortak zaman ekseninde gerçek zamanlı önizleme dahil.
 - `main`: mevcut temel dal; tek video/altyazı editörü geliştirmelerini içerir (`5558d0f`). Çok kanallı geliştirmeler bu dala birleştirilmemiştir. GitHub yedeği `main` ve `codex/multitrack-foundation` dallarında tutulur.
 
-**Birleşik çok klipli MP4 export:** toplam en fazla 16 video/görsel/ses klibi, aynı anda 2 video ve toplam 4 görsel katman, 1080×1920 ve sabit 30 FPS. Trim/split, boşluklar, klip ses seviyeleri, ortak timeline altyazıları ve efekt stack'i mevcut export penceresine bağlıdır. Üst işlem çubuğundan iptal edilebilir; eski çıktı yalnız doğrulanmış başarıda değiştirilir. Tek video eski export yolunu kullanır. Çoklu modda SRT/ASS ve otomatik altyazı üretimi henüz etkin değildir.
+**Birleşik çok klipli MP4 export:** sabit toplam klip sınırı olmadan, aynı anda 2 video ve toplam 4 görsel katman, 1080×1920 ve sabit 30 FPS. Trim/split, boşluklar, klip ses seviyeleri, ortak timeline altyazıları ve efekt stack'i mevcut export penceresine bağlıdır. Üst işlem çubuğundan iptal edilebilir; eski çıktı yalnız doğrulanmış başarıda değiştirilir. Tek video eski export yolunu kullanır. Çoklu modda SRT/ASS ve otomatik altyazı üretimi henüz etkin değildir.
 
 Dağıtılabilir sidecar/installer paketi hazır değildir. Önceden üretilmiş EXE güncel kaynakla aynı olmayabilir; geliştirme için aşağıdaki Tauri dev komutunu kullanın. Son geliştirmeler için production EXE/MSI oluşturulmadı.
 
@@ -60,7 +60,7 @@ Aktivasyon gerekmez. Python/npm/Rust sürümleri ilgili requirements lock dosyal
 2. Tek video modunda modeli indirin, Otomatik veya Metinle Eşleştir'i çalıştırın. Tahmini zamanları kontrol edin; zamanlanmamış kelimeler raporda/projede korunur.
 3. Altyazı metnini, gruplamayı, zamanları, stil/animasyonları düzenleyin. Efektleri ayrı stack'te ayarlayın. Kullanıcı preset'leri ve proje `projects/` altında yerel saklanır; video yollarının erişilebilir kalması gerekir.
 4. Desteklenen tek video akışında sağ üstteki **Dışa Aktar**: MP4, H.264/AAC, 1080×1920, CRF 20, kaynağa göre FPS. Siyah dolgu tüm görüntüyü korur; merkezden kırp kenarları keser. Önizleme kalite ayarı export kalitesini değiştirmez. SRT/ASS düğmeleri altyazı araçlarındadır.
-5. Trim/split veya çoklu medya kurgusunu proje olarak kaydedebilirsiniz; **bu kurgu için MP4 export toplam 16 kliple sınırlıdır**. Eşzamanlı 2 video / toplam 4 görsel katman sınırı uygulanır.
+5. Trim/split veya çoklu medya kurgusunu proje olarak kaydedebilirsiniz; **büyük kurgular parçalı MP4 export kullanır**. Eşzamanlı 2 video / toplam 4 görsel katman sınırı uygulanır.
 
 ## Testler
 
@@ -99,3 +99,6 @@ Bu test gerçek import, kaynak/önizleme referansları, sağ/sol trim, split, se
 Komutlar shell metni birleştirilmeden argüman dizileriyle çalıştırılır. Uzun işler UI thread'inden ayrıdır; aynı anda tek motor görevi çalışır. Kaynak video üzerine yazılmaz. Medya decoder ve önizleme kaynakları kullanım sonunda temizlenir. `.env`, anahtarlar, kişisel medya, modeller, projeler, önbellekler, bağımlılıklar ve build/test çıktıları `.gitignore` ile dışlanır. GitHub yedeği kişisel proje/video yedeği değildir.
 
 Ayrıntılar: [mimari](docs/architecture.md), [altyazı editörü](docs/subtitle-editor.md), [efektler](docs/effects.md), [timeline/export](docs/timeline-export.md), [açık kaynak değerlendirmesi](docs/multitrack-evaluation.json), [oynatma doğrulaması](docs/playback-validation.json). Eski doğrulama belgeleri kendi commit/aşamasının sınırlarını anlatır; güncel özellik kapsamı bu README'dedir.
+
+### Büyük proje export yolu
+16 veya daha az klip eski doğrudan yolu kullanır. Daha büyük projeler en fazla 30 saniyelik, kaynak yoğunluğuna göre küçülen ve 30 FPS kare sınırına oturan parçalara ayrılır. Kayıpsız H.264/PCM ara MKV dosyaları diskte tutulur; son geçişte efektler ve altyazılar ortak saatle bir kez uygulanır, AAC yalnız son çıktıda kodlanır. İptal/hata geçicileri temizler; başarılı çıktı doğrulanmadan eski dosya değiştirilmez. Ek disk alanı ve ikinci kodlama geçişi gerekir. Aynı çıktı karesinde 32’den fazla kaynak gerektiren aşırı yoğun kurgu açık hata verir; bu toplam proje klip sınırı değildir. Eşzamanlı 2 video / toplam 4 görsel sınırı korunur. Büyük kurgu testleri: `python -m unittest tests.test_segment_export -v` (Windows işlem ağacı RAM/CPU örneklemesi dahil).

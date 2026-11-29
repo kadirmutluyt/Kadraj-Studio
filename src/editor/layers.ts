@@ -15,11 +15,11 @@ export function layerRect(width:number,height:number,fit:'pad'|'crop',t=identity
 }
 export function exportIssue(s:Sequence):string|undefined {
  try{validateSequence(s);}catch{return 'Geçersiz timeline veya medya referansı.';}
- if(!s.clips.length||s.clips.length>16)return 'MP4 için toplam 1–16 video/görsel/ses klibi gerekir.';
+ if(!s.clips.length)return 'MP4 için toplam en az bir video/görsel/ses klibi gerekir.';
  const assets=new Map(s.assets.map(a=>[a.id,a]));
- for(const c of s.clips){const active=s.clips.filter(v=>v.timelineStart<=c.timelineStart&&c.timelineStart<v.timelineStart+v.duration);
-  if(active.filter(v=>assets.get(v.assetId)?.kind==='video').length>2||active.filter(v=>assets.get(v.assetId)?.kind!=='audio').length>4)return 'Aynı anda en fazla 2 video ve toplam 4 görsel katman destekleniyor.';
- }
+ const events=s.clips.filter(c=>assets.get(c.assetId)?.kind!=='audio').flatMap(c=>[{time:Math.round(c.timelineStart*1e7)/1e7,delta:1,video:assets.get(c.assetId)?.kind==='video'},{time:Math.round((c.timelineStart+c.duration)*1e7)/1e7,delta:-1,video:assets.get(c.assetId)?.kind==='video'}]).sort((a,b)=>a.time-b.time||a.delta-b.delta);
+ let visual=0,video=0;for(const e of events){visual+=e.delta;if(e.video)video+=e.delta;if(video>2||visual>4)return 'Aynı anda en fazla 2 video ve toplam 4 görsel katman destekleniyor.';}
+
 }
 
 export type Transform=typeof identity;

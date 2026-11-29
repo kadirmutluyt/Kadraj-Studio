@@ -1,0 +1,56 @@
+{
+  "environment": "Windows local CPU FFmpeg; synthetic 108x192 red video with AAC tone, 1080x1920 output",
+  "sampling": "50 ms worker process tree working set and cumulative CPU samples; short-lived process CPU may be undercounted; wall time includes worker validation",
+  "results": [
+    {
+      "clips": 20,
+      "duration": 2.0,
+      "seconds": 2.619271999996272,
+      "peakWorkingSetBytes": 593903616,
+      "sampledCpuSeconds": 4.546875
+    },
+    {
+      "clips": 50,
+      "duration": 5.0,
+      "seconds": 5.791550399997504,
+      "peakWorkingSetBytes": 714969088,
+      "sampledCpuSeconds": 11.078125
+    },
+    {
+      "clips": 100,
+      "duration": 10.0,
+      "seconds": 11.539283299993258,
+      "peakWorkingSetBytes": 718389248,
+      "sampledCpuSeconds": 22.75
+    },
+    {
+      "clips": 20,
+      "duration": 20,
+      "seconds": 6.679982300003758,
+      "peakWorkingSetBytes": 443133952,
+      "sampledCpuSeconds": 15.25
+    },
+    {
+      "clips": 20,
+      "duration": 120,
+      "seconds": 36.04758569999831,
+      "peakWorkingSetBytes": 453169152,
+      "sampledCpuSeconds": 88.921875
+    }
+  ],
+  "checks": [
+    "20/50/100 clips actual MP4",
+    "120 second timeline",
+    "segment boundary color and audio RMS",
+    "layered reference frame comparison at 0.9/1.0/1.1 seconds",
+    "video audio plus separate audio, PNG transforms, vignette, dust, Fade",
+    "cancellation and missing source preserve old output and clean temporary files",
+    "19 Python / 61 UI / 3 Rust tests and React build"
+  ],
+  "limitations": [
+    "Lossless intermediate disk space required",
+    "2 concurrent videos / 4 visual layers retained",
+    "More than 32 sources within one output frame rejected explicitly",
+    "Full editor WebView2 interaction not rerun for this backend change"
+  ]
+}

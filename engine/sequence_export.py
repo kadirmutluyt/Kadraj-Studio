@@ -25,8 +25,8 @@ def plan(sequence):
     clips = sequence['clips']
     if len(assets) != len(sequence['assets']) or len(tracks) != len(sequence['tracks']):
         raise ValueError('Tekrarlanan medya/kanal kimliği')
-    if not clips or len(clips) > 16:
-        raise ValueError('Bu export temeli 1–16 klip destekler')
+    if not clips:
+        raise ValueError('Timeline boş')
     ids = set()
     lanes = {}
     videos = []
@@ -49,24 +49,35 @@ def plan(sequence):
         lane.sort(key=lambda c: c['timelineStart'])
         if any(b['timelineStart'] < a['timelineStart']+a['duration']-1e-7 for a,b in zip(lane,lane[1:])):
             raise ValueError('Aynı kanalda çakışan klipler desteklenmiyor')
-    for time in sorted({c['timelineStart'] for c in clips}):
-        active=[c for c in clips if c['timelineStart']<=time<c['timelineStart']+c['duration']]
-        if sum(assets[c['assetId']]['kind']=='video' for c in active)>2 or sum(assets[c['assetId']]['kind']!='audio' for c in active)>4:
-            raise ValueError('Aynı anda en fazla 2 video ve toplam 4 görsel katman destekleniyor')
+    events=[]
+    for c in clips:
+        kind=assets[c['assetId']]['kind']
+        if kind!='audio':
+            events.extend([(round(c['timelineStart'],7),1,kind),(round(c['timelineStart']+c['duration'],7),-1,kind)])
+    visual=video=0
+    for _,delta,kind in sorted(events):
+        visual+=delta;video+=delta if kind=='video' else 0
+        if video>2 or visual>4:raise ValueError('Aynı anda en fazla 2 video ve toplam 4 görsel katman destekleniyor')
     videos.sort(key=lambda c:c['timelineStart'])
     return assets, clips, videos, max(c['timelineStart']+c['duration'] for c in clips)
 
 
-def export_sequence(sequence, output, cues, raw, emit, effects=None):
+def export_sequence(sequence, output, cues, raw, emit, effects=None, *, _segment_duration=None):
     assets, clips, videos, duration = plan(sequence)
     target = Path(output).resolve()
-    if target.suffix.lower() != '.mp4': raise ValueError('MP4 seçin')
+    if _segment_duration is None and target.suffix.lower() != '.mp4': raise ValueError('MP4 seçin')
     effects = validate_stack(effects or [])
     cues = validate_cues(cues, duration)
     style = settings(raw)
+    if _segment_duration is None and len(clips)>16:
+        from engine.segment_export import export_segmented
+        return export_segmented(sequence,target,cues,raw,emit,effects,duration)
+    if _segment_duration is not None: duration=_segment_duration
     paths, info = {}, {}
     # Validate real files before opening output; persisted duration alone is not trusted.
     for c in clips:
+        from engine.cancellation import check
+        check()
         aid = c['assetId']
         if aid not in paths:
             paths[aid] = Path(assets[aid]['path']).resolve(strict=True)
@@ -86,12 +97,12 @@ def export_sequence(sequence, output, cues, raw, emit, effects=None):
             if assets[c['assetId']]['kind']=='image':
                 args += ['-loop','1','-framerate','30','-t',str(c['duration']),'-i',str(paths[c['assetId']])]
             else:
-                args += ['-ss', str(c['sourceStart']), '-t', str(c['duration']), '-i', str(paths[c['assetId']])]
+                args += ['-threads','2','-ss', str(c['sourceStart']), '-t', str(c['duration']), '-i', str(paths[c['assetId']])]
             if any(s['codec_type']=='audio' for s in info[c['assetId']]['streams']):
                 delay = round(c['timelineStart']*48000)
                 graph.append(f'[{i}:a:0]atrim=duration={c["duration"]},asetpts=PTS-STARTPTS,aresample=48000,aformat=channel_layouts=stereo,volume={c["volume"]},adelay={delay}S:all=1[a{i}]')
                 sounds.append(f'[a{i}]')
-        layered = any(assets[c['assetId']]['kind']=='image' or transform(c)!=IDENTITY for c in clips) or any(b['timelineStart']<a['timelineStart']+a['duration'] for a,b in zip(videos,videos[1:]))
+        layered = (_segment_duration is not None and any(abs(v*30-round(v*30))>1e-7 for c in clips for v in (c['timelineStart'],c['duration']))) or any(assets[c['assetId']]['kind']=='image' or transform(c)!=IDENTITY for c in clips) or any(b['timelineStart']<a['timelineStart']+a['duration'] for a,b in zip(videos,videos[1:]))
         if layered:
             graph.extend(layered_graph(sequence, clips, assets, info, style['fit'], duration))
         else:
@@ -120,9 +131,10 @@ def export_sequence(sequence, output, cues, raw, emit, effects=None):
         graph.append(f'anullsrc=r=48000:cl=stereo,atrim=duration={duration}[silence]')
         graph.append('[silence]'+''.join(sounds)+f'amix=inputs={1+len(sounds)}:normalize=0:duration=first[audio]')
         (work/'graph.txt').write_text(';'.join(graph),encoding='utf-8')
-        staged = work/'output.mp4'
-        ffmpeg([*args,'-filter_complex_threads','2','-filter_complex_script','graph.txt','-map','[picture]','-map','[audio]','-t',str(duration),'-c:v','libx264','-threads:v','2','-preset','fast','-crf','20','-pix_fmt','yuv420p','-c:a','aac','-b:a','192k','-movflags','+faststart',str(staged)],duration,emit,cwd=work)
-        size = verify_output(staged,'mp4',{'duration':duration,'hasAudio':True})
+        staged = work/('segment.mkv' if _segment_duration is not None else 'output.mp4')
+        encoding=['-preset','ultrafast','-crf','0','-c:a','pcm_s16le'] if _segment_duration is not None else ['-preset','fast','-crf','20','-c:a','aac','-b:a','192k','-movflags','+faststart']
+        ffmpeg([*args,'-filter_complex_threads','2','-filter_complex_script','graph.txt','-map','[picture]','-map','[audio]','-t',str(duration),'-c:v','libx264','-threads:v','2','-pix_fmt','yuv420p',*encoding,str(staged)],duration,emit,cwd=work)
+        size = staged.stat().st_size if _segment_duration is not None else verify_output(staged,'mp4',{'duration':duration,'hasAudio':True})
         report(emit,'saving','Doğrulanan çıktı kaydediliyor')
         from engine.cancellation import check
         check()

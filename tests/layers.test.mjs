@@ -20,10 +20,10 @@ test('layer detection and history preserve ordinary and transformed projects',()
  s.clips[1].timelineStart=3;assert.equal(layered(s),true);
 });
 
-test('export accepts supported layers and rejects concurrent and total limits',()=>{
+test('export accepts large projects and rejects concurrent visual limits',()=>{
  let s=legacySequence('v.mp4',2);s.tracks.push({id:'top',kind:'video',name:'Top'});s.clips.push({...s.clips[0],id:'top',trackId:'top',transform:{...identity,opacity:.5}});assert.equal(exportIssue(s),undefined);
  s.tracks.push({id:'third',kind:'video',name:'Third'});s.clips.push({...s.clips[0],id:'third',trackId:'third'});assert.match(exportIssue(s),/2 video/);
- s=legacySequence('v.mp4',2);s.clips=Array.from({length:17},(_,i)=>({...s.clips[0],id:String(i),timelineStart:i*2}));assert.match(exportIssue(s),/16/);
+ s=legacySequence('v.mp4',2);s.clips=Array.from({length:10001},(_,i)=>({...s.clips[0],id:String(i),timelineStart:i*2}));assert.equal(exportIssue(s),undefined);
  assert.deepEqual(layerRect(100,100,'pad',{x:216,y:192,scale:.25,opacity:1}),{width:270,height:270,x:621,y:1017});
 });
 
