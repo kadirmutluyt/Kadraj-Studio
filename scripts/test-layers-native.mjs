@@ -41,6 +41,12 @@ try{
  await evaluate("document.querySelector('svg').parentElement.style.width='270px';document.querySelector('svg').parentElement.style.height='480px'");
  console.log('Native pointer selection, move, resize, deferred single commit passed');
  await evaluate('window.resetMouse()');
+ await evaluate('window.installShortcuts()');
+ const key=(key,code)=>new Promise(r=>{const n=++id;pending.set(n,r);ws.send(JSON.stringify({id:n,method:'Input.dispatchKeyEvent',params:{type:'keyDown',key,code}}));});
+ await key(' ','Space');await key('w','KeyW');let shortcut=(await evaluate('window.shortcutState')).result.result.value;if(!shortcut.playing||shortcut.sequence.clips.length!==2)throw Error('Native shortcuts failed');
+ await evaluate("(()=>{const input=document.createElement('input');input.id='shortcut-input';document.body.append(input);input.focus()})()");await key('q','KeyQ');await key(' ','Space');shortcut=(await evaluate('window.shortcutState')).result.result.value;if(shortcut.edits!==1||!shortcut.playing)throw Error('Text input shortcut guard failed');await evaluate("document.getElementById('shortcut-input').remove()");
+ console.log('Native Space/W and text-input guards passed');
+ if(process.env.KADRAJ_TEST_SPEECH){const request={action:'transcribe',path:process.env.KADRAJ_TEST_SPEECH,clip:{sourceStart:1,sourceEnd:20,timelineStart:12},model:'base',count:3,taskId:'native-clip-speech'};const response=await evaluate('window.nativeLayerExport('+JSON.stringify(request)+')');if(response.result.exceptionDetails)throw Error(JSON.stringify(response));const data=response.result.result.value.result;if(!data.words.length||data.words.some(w=>w.start<12||w.end>31.05))throw Error('Native clip transcription failed');console.log('Native trimmed MP4 transcription passed: '+data.words.length+' words');}
  const cases=JSON.parse(await readFile('test-output/layer-export/cases.json','utf8'));
  const c=cases.find(c=>c.name==='effects'),caption=cases.find(c=>c.name==='fade');
  c.cues=caption.cues;c.style=caption.style;

@@ -105,3 +105,8 @@ Ayrıntılar: [mimari](docs/architecture.md), [altyazı editörü](docs/subtitle
 
 ### Editör arayüzü ve önizleme ölçümü
 Sağ panel seçime göre medya veya altyazı ayarlarını gösterir; seçim yokken proje bilgisi görünür. Medya kütüphanesinde arama, tür filtresi, görünür kartlara küçük resim ve eksik dosyayı yeniden bağlama vardır. Küçük resimler tek decoder kuyruğuyla üretilir; en fazla 96 küçük görüntü bellekte tutulur. Timeline waveform/thumbnail şeritleri henüz eklenmemiştir. Ölçüm yöntemi, önce/sonra değerleri ve sınırlamalar `docs/editor-performance-validation.json` içindedir. Gerçek decoder seek gecikmesi ölçülmedi; rapordaki seek değeri iki ekran karesi bekleme süresidir.
+
+### Seçili klipten altyazı ve klavye
+Medya kütüphanesinden timeline'a alınan video veya ses klibi seçilerek Otomatik/Metinle Eşleştir kullanılabilir. Birden fazla kaynak varsa hedef klip seçilmelidir; tüm timeline sesi mikslenmez. Kaynak trim aralığı yerelde geçici, kayıpsız sese dönüştürülür; sonuçlar klibin ortak timeline başlangıcına taşınır. Sessiz kaynaklar açık hata verir; başarısız/boş tanımada önceki altyazılar korunur. Başarılı yeni tanımada mevcut altyazıların değiştirilmesi için onay sorulur.
+Space oynat/duraklat; W böl; Q playhead'in solunu, E sağını kırp (ripple yok). Üst üste videolarda hedef kanaldan bir klip seçilmelidir. Metin alanları, modal pencereler ve basılı tutulan tuş tekrarı kısayolları çalıştırmaz.
+Toplu kullanılabilirlik görevinin medya +, toplu bildirim/kart vurgusu, sabit cetvel ve video ses çizgisi aşamaları henüz tamamlanmadı. 4–5 medyada hissedilen yavaşlık sonraki performans araştırması için açık konudur; yeni proxy/cache/GPU motoru eklenmedi.

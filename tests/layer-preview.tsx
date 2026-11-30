@@ -1,3 +1,4 @@
+import './native-usability';
 import {listen} from '@tauri-apps/api/event';
 import {invoke,convertFileSrc,isTauri} from '@tauri-apps/api/core';
 import React,{useRef,useState} from 'react';import {createRoot} from 'react-dom/client';

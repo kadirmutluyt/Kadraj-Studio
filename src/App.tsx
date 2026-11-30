@@ -1,3 +1,4 @@
+import {editAtPlayhead,recognitionTarget,handleEditorShortcut} from './editor/shortcuts';
 import {relinkAsset} from './editor/sequence';
 import {LayerPlayer} from './editor/LayerPlayer';
 import {layered,exportIssue,transformClip,identity} from './editor/layers';
@@ -162,21 +163,23 @@ export default function App() {
     if(cues.some(c=>c.end>result.duration+.05))throw Error('Yeni video altyazı zamanlarından kısa. Düzenlemeler korunarak işlem durduruldu.');
     setMedia(result);setProjectSource(result.path);if(doc.sequence)commit({...doc,sequence:legacySequence(result.path,result.duration)});setPosition(0);tasks.notify('info','Kaynak video bağlandı; altyazı düzenlemeleri korundu.');
   }
+  const analysisTarget=multi?recognitionTarget(sequence,selectedId?.replace(/^media:/,'')):media?{path:media.path}:recognitionTarget(sequence,selectedId?.replace(/^media:/,''));
   async function recognize() {
-    if (!media || multi) return;
+    if (!analysisTarget) {tasks.notify('warning','Analiz için video veya ses klibi seçin.');return;}
     if (cues.length && !await confirm('Yeniden oluşturma mevcut metin düzenlemelerini değiştirir. Devam edilsin mi?')) return;
     if (mode === 'align') {
-      const result = await task<AlignmentResult>({ action: 'align', path: media.path, text: script, model, count: doc.grouping });
+      const result = await task<AlignmentResult>({ action: 'align', ...analysisTarget, text: script, model, count: doc.grouping });
       if (result) {
         if(result.status==='failed'&&!cues.length)setAlignment(result);
-        if (result.status !== 'failed') {
+        if (result.status !== 'failed'&&result.cues.length) {
           setAlignment(result);
           commit({...fromRecognition(result.cues,result.words,doc.grouping),defaultStyle:doc.defaultStyle,sequence:doc.sequence});
         }
       }
       return;
     }
-    const result = await task<{ cues: Cue[]; words: Word[];status?:string;timingIssues?:{index:number;message:string}[] }>({ action: 'transcribe', path: media.path, model, count: doc.grouping });
+    const result = await task<{ cues: Cue[]; words: Word[];status?:string;timingIssues?:{index:number;message:string}[] }>({ action: 'transcribe', ...analysisTarget, model, count: doc.grouping });
+    if(result&&!result.cues.length)tasks.notify('warning','Bu aralıkta konuşma tanınamadı. Mevcut altyazılar korundu; modeli veya seçili klibi kontrol edin.');
     if (result&&result.cues.length) { commit({...fromRecognition(result.cues,result.words,doc.grouping),defaultStyle:doc.defaultStyle,sequence:doc.sequence,importWarnings:result.timingIssues?.map(i=>`Kelime ${i.index+1}: ${i.message}`)}); setAlignment(undefined); }
   }
   async function loadScript() {
@@ -240,6 +243,7 @@ export default function App() {
   async function saveProjectCopy(){await projectStore.flush();const path=await save({defaultPath:'kadraj.kadraj.json',filters:[{name:'Kadraj projesi',extensions:['json']}]});if(path){await invoke('write_local',{slot:'project',path,data:{...projectSnapshot,updatedAt:new Date().toISOString()}});tasks.notify('success','Proje dosyası kaydedildi.');}}
   async function openProject(){await projectStore.flush();const path=await open({multiple:false,filters:[{name:'Kadraj projesi',extensions:['json']}]});if(path){const result=await invoke<{data:unknown}>('read_local',{slot:'project',path});await restoreProject(validateProject(result.data));projectStore.enable();}}
   useEffect(()=>{const key=(event:KeyboardEvent)=>{if(busy||!(event.ctrlKey||event.metaKey)||event.altKey)return;const k=event.key.toLowerCase();if(k==='z'||k==='y'){event.preventDefault();if(k==='y'||event.shiftKey)redo();else undo();}};window.addEventListener('keydown',key);return()=>window.removeEventListener('keydown',key);},[busy]);
+  useEffect(()=>{const handler=(e:KeyboardEvent)=>handleEditorShortcut(e,busy,()=>{if(playing)transport.current?.pause();else transport.current?.play();},key=>{const clip=sequence.clips.find(c=>'media:'+c.id===selectedId);try{transport.current?.pause();commit({...editDoc,sequence:editAtPlayhead(sequence,position,key,clip?.trackId)});}catch(error){tasks.notify('info',String(error));}});window.addEventListener('keydown',handler);return()=>window.removeEventListener('keydown',handler);},[busy,playing,sequence,position,selectedId,editDoc]);
   useEffect(()=>{if(!cues.some(c=>c.id===selectedId))setStyleScope('all');},[cues,selectedId]);
   const selectedClip=inspectorSequence.clips.find(c=>'media:'+c.id===selectedId);
   const selected = cues.find(c => c.id === selectedId);
@@ -264,9 +268,10 @@ export default function App() {
         {media && <div className="metadata"><strong title={media.path}>{media.path.split(/[\\/]/).pop()}</strong><p>{media.width} × {media.height} · {media.fps.toFixed(2)} FPS</p><p>{time(media.duration)}{!media.hasAudio && ' · Ses yok'}</p></div>}
 </> : <><h2><span>Altyazı oluştur</span></h2>        <fieldset disabled={busy || !isTauri()}><label>Türkçe konuşma modeli<select value={model} onChange={e => setModel(e.target.value)}><option value="tiny">Tiny · hızlı deneme</option><option value="base">Base · dengeli</option><option value="small">Small · daha yüksek doğruluk</option></select></label>
           <button onClick={() => void task({ action: 'download', model })}>Seçilen modeli indir</button><p className="hint">Yalnızca ilk kurulumda internet gerekir. Tanıma CPU üzerinde, çevrimdışı çalışır.</p>
+          <p className="hint">{analysisTarget?`Analiz kaynağı: ${analysisTarget.path.split(/[\\/]/).pop()} · ${'clip' in analysisTarget?'seçili klibin kaynak aralığı':'tam video'}`:'Timeline üzerinde analiz edilecek video veya ses klibini seçin. Tüm kanallar mikslenmez.'}</p>
           <label>Altyazı modu<select value={mode} onChange={e => setMode(e.target.value as 'auto' | 'align')}><option value="auto">Otomatik (Whisper)</option><option value="align">Metinle Eşleştir</option></select></label>
           {mode === 'align' && <AlignmentInput text={script} onChange={value => { setScript(value); }} onLoad={() => void safely(loadScript)}/>}
-          <button disabled={multi||!media?.hasAudio || (mode === 'align' && !script.trim())} onClick={() => void safely(recognize)}>{mode === 'align' ? 'Metni konuşmayla eşleştir' : 'Türkçe altyazı oluştur'}</button>
+          <button disabled={!analysisTarget || (mode === 'align' && !script.trim())} onClick={() => void safely(recognize)}>{mode === 'align' ? 'Metni konuşmayla eşleştir' : 'Türkçe altyazı oluştur'}</button>
         </fieldset>
         {alignment && <AlignmentNotice result={alignment} changed={script !== alignment.sourceText}/>}
 </>}
@@ -302,7 +307,7 @@ export default function App() {
 </div></section>
     </div>
     <Splitter label="Zaman alanı yüksekliği" value={timelineHeight} min={180} max={440} horizontal reverse onChange={setTimelineHeight}/>
-    <section className="panel captions">
+    <section className="panel captions"><small className="hint">Space: Oynat/duraklat · W: Böl · Q: Solu kırp · E: Sağı kırp · Çakışan videolarda hedef kanaldan klip seçin</small>
       {!!doc.importWarnings?.length&&<details className="alignment-notice"><summary>⚠ {doc.importWarnings.length} kelime zamanlaması kontrol gerektiriyor</summary>{doc.importWarnings.slice(0,100).map((w,i)=><p key={i}>{w}</p>)}</details>}
       <SubtitleTimeline document={timelineDraft??editDoc} duration={duration} position={position} playing={playing} selected={selectedId} disabled={engineBusy} onSelect={selectCue} onSeek={seekTime} onGesture={timelineGesture} onPreview={setTimelineDraft} onCommit={next=>commit(next)} onError={message=>tasks.notify('warning',message)}/>
     </section>
