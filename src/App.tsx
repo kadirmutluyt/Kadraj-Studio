@@ -1,3 +1,4 @@
+import {appendAsset,importBatch} from './editor/mediaUX';
 import {editAtPlayhead,recognitionTarget,handleEditorShortcut} from './editor/shortcuts';
 import {relinkAsset} from './editor/sequence';
 import {LayerPlayer} from './editor/LayerPlayer';
@@ -65,8 +66,12 @@ export default function App() {
   const editDoc=useMemo(()=>doc.sequence?doc:{...doc,sequence:media?legacySequence(media.path,media.duration):emptySequence()},[doc,media]);
   const [transformDraft,setTransformDraft]=useState<{id:string;value:typeof identity}|null>(null);
   const sequence=editDoc.sequence!;
-  const inspectorSequence=transformDraft?transformClip(sequence,transformDraft.id,transformDraft.value):sequence;
+  const inspectorSequence=transformDraft?transformClip(sequence,transformDraft.id,transformDraft.value):timelineDraft?.sequence??sequence;
   const hasLayers=layered(sequence),PreviewPlayer=LayerPlayer;
+  const [recentAssets,setRecentAssets]=useState<string[]>([]);
+  const [audioInfo,setAudioInfo]=useState<Record<string,boolean>>({});
+  const [revealClip,setRevealClip]=useState<string>();
+  useEffect(()=>{if(!recentAssets.length)return;const t=setTimeout(()=>setRecentAssets([]),3000);return()=>clearTimeout(t);},[recentAssets]);
   const [assetErrors,setAssetErrors]=useState<Record<string,string>>({});
   const multi=!!doc.sequence&&!supportsLegacyPlayback(doc.sequence,projectSource);
   const duration=Math.max(media?.duration??0,...cues.map(c=>c.end),...sequence.clips.map(c=>c.timelineStart+c.duration),20)+(multi?10:0);
@@ -133,20 +138,21 @@ export default function App() {
   async function addMedia(){
     const paths=await open({multiple:true,filters:[{name:'Video, görsel ve ses',extensions:['mp4','mov','mkv','mp3','wav','m4a','aac','flac','ogg','png','jpg','jpeg','webp']}]});if(!paths)return;
     const result=await task<{assets:(Omit<Asset,'id'>&{error?:string})[]}>({action:'catalog',paths:Array.isArray(paths)?paths:[paths]});if(!result)return;
-    let next=sequence;const errors={...assetErrors};
-    for(const item of result.assets){if(item.error){errors[item.path]=item.error;tasks.notify('warning',`${item.path}: ${item.error}`);continue;}delete errors[item.path];if(!next.assets.some(a=>a.path.toLowerCase()===item.path.toLowerCase()))next=addAsset(next,{id:crypto.randomUUID(),path:item.path,kind:item.kind,duration:item.duration});}
-    setAssetErrors(errors);if(next!==sequence)commit({...doc,sequence:next});
+    const batch=importBatch(sequence,result.assets);setAssetErrors(e=>{const next={...e,...batch.errors};for(const item of result.assets)if(!item.error)delete next[item.path];return next;});if(batch.added.length){commit({...editDoc,sequence:batch.sequence});setRecentAssets(batch.added);}if(batch.message)tasks.notify(batch.failed?'warning':batch.added.length?'success':'info',batch.message);
   }
+  function quickAdd(id:string){const next=appendAsset(sequence,id),clip=next.clips.at(-1)!;commit({...editDoc,sequence:next});setSelectedId('media:'+clip.id);setRevealClip(clip.id);}
+
   async function relinkLibraryAsset(id:string){
     const asset=sequence.assets.find(a=>a.id===id);if(!asset)return;
     if(asset.path===projectSource&&!multi){await relinkVideo();return;}
     const path=await open({multiple:false});if(!path)return;
     const result=await task<{assets:(Omit<Asset,'id'>&{error?:string})[]}>({action:'catalog',paths:[path]});const replacement=result?.assets[0];if(!replacement)return;if(replacement.error)throw Error(replacement.error);
-    const next=relinkAsset(sequence,id,{path:replacement.path,kind:replacement.kind,duration:replacement.duration});commit({...editDoc,sequence:next});setAssetErrors(e=>{const next={...e};delete next[asset.path];return next;});tasks.notify('success','Medya yeniden bağlandı; klip zamanları korundu.');
+    const next=relinkAsset(sequence,id,{path:replacement.path,kind:replacement.kind,duration:replacement.duration,hasAudio:replacement.hasAudio});commit({...editDoc,sequence:next});setAssetErrors(e=>{const next={...e};delete next[asset.path];return next;});tasks.notify('success','Medya yeniden bağlandı; klip zamanları korundu.');
   }
   async function checkAssets(assets:Asset[]){
     if(!assets.length)return;
-    const result=await task<{assets:{path:string;error?:string}[]}>({action:'catalog',paths:assets.map(a=>a.path)});
+    const result=await task<{assets:{path:string;error?:string;hasAudio?:boolean}[]}>({action:'catalog',paths:assets.map(a=>a.path)});
+    if(result)setAudioInfo(Object.fromEntries(result.assets.filter(a=>!a.error&&a.hasAudio!==undefined).map(a=>[a.path,a.hasAudio!])));
     if(result)setAssetErrors(Object.fromEntries(result.assets.filter(a=>a.error).map(a=>[a.path,a.error!])));
   }
   async function importVideo() {
@@ -264,7 +270,7 @@ export default function App() {
 
       </nav><div className="panel-scroll">
       {tab === 'effects' ? <EffectStack effects={effects} onChange={changeEffects} busy={busy || !isTauri()} onSave={() => void safely(saveEffects)} onLoad={() => void safely(loadEffects)}/> : tab === 'media' ? <><h2><span>Medya kütüphanesi</span></h2>        <details className="source-workflow"><summary>Tek video altyazı iş akışı</summary><button disabled={busy || !isTauri()} onClick={() => void safely(importVideo)}>Altyazı için tek video aç</button>
-        <p className="hint">Yeni kaynak açar; mevcut kurgu değiştirilmeden önce onay sorulur.</p></details><MediaLibrary url={path=>convertFileSrc(path)} onRelink={id=>void safely(()=>relinkLibraryAsset(id))} sequence={sequence} errors={assetErrors} busy={busy||!isTauri()} onAdd={()=>void safely(addMedia)}/>{projectSource&&cues.length>0&&<button disabled={busy} onClick={()=>void safely(relinkVideo)}>Kaynak videoyu yeniden bağla</button>}
+        <p className="hint">Yeni kaynak açar; mevcut kurgu değiştirilmeden önce onay sorulur.</p></details><MediaLibrary recent={recentAssets} onQuickAdd={id=>void editSafely(()=>quickAdd(id))} url={path=>convertFileSrc(path)} onRelink={id=>void safely(()=>relinkLibraryAsset(id))} sequence={sequence} errors={assetErrors} busy={busy||!isTauri()} onAdd={()=>void safely(addMedia)}/>{projectSource&&cues.length>0&&<button disabled={busy} onClick={()=>void safely(relinkVideo)}>Kaynak videoyu yeniden bağla</button>}
         {media && <div className="metadata"><strong title={media.path}>{media.path.split(/[\\/]/).pop()}</strong><p>{media.width} × {media.height} · {media.fps.toFixed(2)} FPS</p><p>{time(media.duration)}{!media.hasAudio && ' · Ses yok'}</p></div>}
 </> : <><h2><span>Altyazı oluştur</span></h2>        <fieldset disabled={busy || !isTauri()}><label>Türkçe konuşma modeli<select value={model} onChange={e => setModel(e.target.value)}><option value="tiny">Tiny · hızlı deneme</option><option value="base">Base · dengeli</option><option value="small">Small · daha yüksek doğruluk</option></select></label>
           <button onClick={() => void task({ action: 'download', model })}>Seçilen modeli indir</button><p className="hint">Yalnızca ilk kurulumda internet gerekir. Tanıma CPU üzerinde, çevrimdışı çalışır.</p>
@@ -280,7 +286,7 @@ export default function App() {
       <section className="panel preview"><h2><span>Önizleme</span><small>9:16</small></h2>
         <div ref={previewStage} className="preview-stage">
         <div ref={canvas} className="canvas">
-          {(multi||media) ? <PreviewPlayer draft={transformDraft} editor={{selected:selectedId?.startsWith('media:')?selectedId.slice(6):undefined,disabled:busy,onSelect:id=>selectCue(id?'media:'+id:undefined),onStart:()=>{transport.current?.pause();setTimelineActive(true);},onDraft:(id,value)=>{setTransformDraft(value?{id,value}:null);if(!value)setTimelineActive(false);},onCommit:(id,value)=>commit({...editDoc,sequence:transformClip(sequence,id,value)})}} sequence={sequence} transport={transport} url={path=>convertFileSrc(previewPath(path,media))} onTime={setPosition} onPlaying={setPlaying} onError={message=>tasks.notify('error',message,'sequence-playback')} cues={cues} base={baseStyle} settings={liveSettings} previewVolume={previewVolume}/> : <div className="empty">▧<strong>Hikâyen burada başlıyor.</strong><p>Videonu ekle, Türkçe altyazını oluştur.</p></div>}
+          {(multi||media) ? <PreviewPlayer draft={transformDraft} editor={{selected:selectedId?.startsWith('media:')?selectedId.slice(6):undefined,disabled:busy,onSelect:id=>selectCue(id?'media:'+id:undefined),onStart:()=>{transport.current?.pause();setTimelineActive(true);},onDraft:(id,value)=>{setTransformDraft(value?{id,value}:null);if(!value)setTimelineActive(false);},onCommit:(id,value)=>commit({...editDoc,sequence:transformClip(sequence,id,value)})}} sequence={sequence} transport={transport} url={path=>convertFileSrc(previewPath(path,media))} onTime={setPosition} onPlaying={setPlaying} onError={message=>tasks.notify('error',message,'sequence-playback')} cues={cues} base={baseStyle} settings={liveSettings} previewVolume={previewVolume} previewVolumes={timelineDraft?.sequence?Object.fromEntries(timelineDraft.sequence.clips.map(c=>[c.id,c.volume])):undefined}/> : <div className="empty">▧<strong>Hikâyen burada başlıyor.</strong><p>Videonu ekle, Türkçe altyazını oluştur.</p></div>}
           {safeArea && <div className="safe-area" aria-hidden="true"/>}
         </div>
         {(media||multi) && <button className="preview-fullscreen" onClick={() => void toggleFullscreen()} aria-label={fullscreen ? 'Tam ekrandan çık' : 'Altyazıyla tam ekran önizle'}>{fullscreen ? 'Tam ekrandan çık (Esc)' : '⛶ Tam ekran'}</button>}
@@ -309,7 +315,7 @@ export default function App() {
     <Splitter label="Zaman alanı yüksekliği" value={timelineHeight} min={180} max={440} horizontal reverse onChange={setTimelineHeight}/>
     <section className="panel captions"><small className="hint">Space: Oynat/duraklat · W: Böl · Q: Solu kırp · E: Sağı kırp · Çakışan videolarda hedef kanaldan klip seçin</small>
       {!!doc.importWarnings?.length&&<details className="alignment-notice"><summary>⚠ {doc.importWarnings.length} kelime zamanlaması kontrol gerektiriyor</summary>{doc.importWarnings.slice(0,100).map((w,i)=><p key={i}>{w}</p>)}</details>}
-      <SubtitleTimeline document={timelineDraft??editDoc} duration={duration} position={position} playing={playing} selected={selectedId} disabled={engineBusy} onSelect={selectCue} onSeek={seekTime} onGesture={timelineGesture} onPreview={setTimelineDraft} onCommit={next=>commit(next)} onError={message=>tasks.notify('warning',message)}/>
+      <SubtitleTimeline revealClip={revealClip} audioInfo={{...audioInfo,...(media?{[media.path]:media.hasAudio}:{})}} document={timelineDraft??editDoc} duration={duration} position={position} playing={playing} selected={selectedId} disabled={engineBusy} onSelect={selectCue} onSeek={seekTime} onGesture={timelineGesture} onPreview={setTimelineDraft} onCommit={next=>commit(next)} onError={message=>tasks.notify('warning',message)}/>
     </section>
     {exportOpen&&(media||multi)&&<ExportDialog media={multi?{fps:30}:media!} sequenceClips={multi?sequence.clips.length:undefined} sequenceError={multi?exportIssue(sequence):undefined} fit={preset.fit} busy={busy} onFit={fit=>setPreset(p=>({...p,fit}))} onClose={()=>setExportOpen(false)} onExport={()=>{setExportOpen(false);void safely(()=>exportFile('mp4'));}}/>}
     <TaskCenter/>

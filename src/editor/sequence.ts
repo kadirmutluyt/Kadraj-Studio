@@ -3,7 +3,7 @@
  */
 export type MediaKind='video'|'audio'|'image';
 export type TrackKind='video'|'audio'|'subtitle';
-export interface Asset {id:string;path:string;kind:MediaKind;duration:number}
+export interface Asset {id:string;path:string;kind:MediaKind;duration:number;hasAudio?:boolean}
 export interface Track {id:string;kind:TrackKind;name:string;automatic?:boolean}
 export interface Clip {id:string;trackId:string;assetId:string;timelineStart:number;sourceStart:number;sourceEnd:number;duration:number;volume:number;transform?:{x:number;y:number;scale:number;opacity:number}}
 export interface Sequence {version:1;assets:Asset[];tracks:Track[];clips:Clip[]}

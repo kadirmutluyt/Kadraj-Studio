@@ -12,6 +12,7 @@ class CatalogTests(unittest.TestCase):
     subprocess.run(['ffmpeg','-v','error','-y','-f','lavfi','-i',source,str(p)],check=True)
     paths.append(str(p))
    result=catalog(paths+[str(Path(d)/'missing.mp4')])['assets']
+   self.assertFalse(result[0]['hasAudio']);self.assertTrue(result[2]['hasAudio'])
    self.assertEqual([r.get('kind') for r in result[:3]],['video','video','audio'])
    self.assertAlmostEqual(result[1]['duration'],2,places=1);self.assertIn('error',result[3])
    self.assertEqual(len(list(Path(d).iterdir())),3) # no previews / media copies

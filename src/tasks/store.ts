@@ -130,7 +130,7 @@ export class TaskManager {
         : output.cueCount !== undefined ? `${output.cueCount} altyazı bloğu oluşturuldu.${warning ? ' Altyazıların yanındaki uyarıları inceleyebilirsiniz.' : ''}`
         : `${task.name} tamamlandı.`);
       this.update(id,{status:'completed',endedAt:this.now(),progress:1,stage:'completed',message,output},true);
-      this.notify(warning?'warning':'success',message,`${id}:terminal`,id);
+      if(request.action!=='catalog')this.notify(warning?'warning':'success',message,`${id}:terminal`,id);
       return value;
     } catch (value) {
       const error = taskError(value);

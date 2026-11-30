@@ -117,3 +117,5 @@ test('export cancellation unlocks manager without success notification',async()=
  assert.equal(manager.getSnapshot().activeId,null);
  assert.equal(manager.getSnapshot().notices[0].kind,'info');
 });
+
+test('catalog does not duplicate the import batch summary toast',async()=>{const manager=fixture(async()=>({assets:[]}));await manager.run({action:'catalog',paths:[]});assert.equal(manager.getSnapshot().notices.length,0);manager.notify('success','8 medya eklendi');assert.equal(manager.getSnapshot().notices.length,1);});

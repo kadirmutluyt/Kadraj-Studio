@@ -13,12 +13,12 @@ def inspect_media(path):
     if p.suffix.lower() in ('.png','.jpg','.jpeg','.webp'):
         image=next((s for s in streams if s.get('codec_type')=='video'),None)
         if not image or image.get('width',0)*image.get('height',0)>32000000:raise ValueError('Görsel okunamadı veya 32 megapiksel sınırını aşıyor')
-        return dict(path=str(p),kind='image',duration=5)
+        return dict(path=str(p),kind='image',duration=5,hasAudio=False)
     kind='video' if any(s.get('codec_type')=='video' and not s.get('disposition',{}).get('attached_pic') for s in streams) else 'audio'
     if not any(s.get('codec_type')==kind for s in streams):raise ValueError('Medya akışı bulunamadı')
     duration=float(data.get('format',{}).get('duration') or 0)
     if not math.isfinite(duration) or duration<=0:raise ValueError('Medya süresi okunamadı')
-    return dict(path=str(p),kind=kind,duration=duration)
+    return dict(path=str(p),kind=kind,duration=duration,hasAudio=any(s.get('codec_type')=='audio' for s in streams))
 
 def catalog(paths):
     if not isinstance(paths,list) or len(paths)>10000:raise ValueError('Geçersiz medya listesi')

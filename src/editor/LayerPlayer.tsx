@@ -8,11 +8,11 @@ import {qualities} from '../effects/particles';
 import {EffectGPU} from '../effects/gpu';
 import {drawSubtitle,layoutSubtitle} from '../subtitles/layout';
 
-export function LayerPlayer(props:PlayerProps & {editor?:Omit<TransformEditor,'getLayers'>;draft?:{id:string;value:typeof identity}|null}){
+export function LayerPlayer(props:PlayerProps & {previewVolumes?:Record<string,number>;editor?:Omit<TransformEditor,'getLayers'>;draft?:{id:string;value:typeof identity}|null}){
  const canvas=useRef<HTMLCanvasElement>(null),latest=useRef(props),saved=useRef(0),resume=useRef(false),refresh=useRef(()=>{});
  const hits=useRef<VisualHit[]>([]),shape=useRef('');const [,updateShape]=useState(0);
  const [error,setError]=useState('');latest.current=props;
- useEffect(()=>{refresh.current();},[props.settings,props.previewVolume,props.cues,props.base,props.draft]);
+ useEffect(()=>{refresh.current();},[props.settings,props.previewVolume,props.cues,props.base,props.draft,props.previewVolumes]);
  useEffect(()=>{
   const el=canvas.current!,ctx=el.getContext('2d')!,composition=document.createElement('canvas'),paint=composition.getContext('2d')!,effectCanvas=document.createElement('canvas');
   const resolve=compileSequence(props.sequence),clock=new PlaybackClock(Math.max(0,...props.sequence.clips.map(c=>c.timelineStart+c.duration)));
@@ -33,7 +33,7 @@ export function LayerPlayer(props:PlayerProps & {editor?:Omit<TransformEditor,'g
      if(r instanceof HTMLMediaElement){r.preload='auto';r.onloadeddata=()=>draw();r.onseeked=()=>draw();r.oncanplay=()=>draw();}else r.onload=()=>draw();
      resources.set(item.clipId,r);r.src=p.url(item.asset.path);
     }
-    if(r instanceof HTMLMediaElement){r.volume=item.volume*(p.previewVolume??1);if(r.readyState>=1&&!r.seeking&&(force||Math.abs(r.currentTime-item.sourceTime)>.12))r.currentTime=item.sourceTime;ready=ready&&r.readyState>=2&&!r.seeking&&Math.abs(r.currentTime-item.sourceTime)<.15;}
+    if(r instanceof HTMLMediaElement){r.volume=(p.previewVolumes?.[item.clipId]??item.volume)*(p.previewVolume??1);if(r.readyState>=1&&!r.seeking&&(force||Math.abs(r.currentTime-item.sourceTime)>.12))r.currentTime=item.sourceTime;ready=ready&&r.readyState>=2&&!r.seeking&&Math.abs(r.currentTime-item.sourceTime)<.15;}
     else ready=ready&&r.complete&&r.naturalWidth>0;
    }
    for(const r of resources.values())if(r instanceof HTMLMediaElement){if(clock.playing&&ready){if(r.paused)void r.play().catch(e=>{if(e.name!=='AbortError')fail(String(e));});}else r.pause();}
