@@ -1,0 +1,1174 @@
+{
+  "date": "2026-12-01",
+  "baseCommit": "89f8855",
+  "productionChanges": false,
+  "hardware": "RTX 4060 Ti 8188 MiB, driver 610.88; FFmpeg 8.1.2-full_build; i7-10700, 16 logical CPUs",
+  "method": [
+    "All cases 30 seconds, 1080x1920, 30 FPS, H264 NVENC P6 CQ19/AAC192k. CPU refers to composition, not encoding. Same local footage fixture, generated transparent PNGs.",
+    "Main matrix uses identical CPU RGBA scale/opacity preparation; GPU modes upload prepared layers, composite and download for common CPU subtitles/effects and NVENC. This isolates a conservative compatibility path, not an optimized all-GPU editor.",
+    "CPU and libplacebo completed in previous session; those retained. CUDA/Vulkan syntax errors in initial experimental command were repaired, not interpreted as device incompatibility. Only successful runs included here.",
+    "One run per mode/scenario, serial. Build/tests started after timed profiles. No statistical confidence interval; clocks/cache/background load vary.",
+    "RAM/CPU: Windows process sampling ~100ms. CPU seconds are summed across threads, not wall time. GPU sampling ~500ms device-wide [graphics,encode,decode] utilization percent. VRAM is device-wide absolute peak, not exporter-exclusive allocation.",
+    "Reference has full-screen base video; no black-base extra overlay. These isolated scenes are not the prior production 18.64s scene.",
+    "Six-layers intentionally bypasses production validation only in this standalone FFmpeg experiment; application 4-total-visual guard remains unchanged.",
+    "Quality samples at seconds 5,15,25: full-frame RGB MAE/p99 plus 8px bands around first overlay edges; SSIM at second15. Whole decoded stereo 48kHz PCM hashes compared. Not a full temporal/proxy/WebView2 acceptance suite."
+  ],
+  "sourceSha256": "528252d68e8bdfa8e5076183802973e8e392ded566db69f4d4a44a28a616699a",
+  "results": [
+    {
+      "mode": "cpu",
+      "scenario": "two-video",
+      "seconds": 11.297098499984713,
+      "exitCode": 0,
+      "cpuSeconds": 35.78125,
+      "ramMiB": 622.53515625,
+      "deviceVramPeakMiB": 1296.0,
+      "deviceMeanUtilization": [
+        16.0,
+        27.61904761904762,
+        0.0
+      ],
+      "outputBytes": 59896986,
+      "error": null
+    },
+    {
+      "mode": "placebo",
+      "scenario": "two-video",
+      "seconds": 14.87721900001634,
+      "exitCode": 0,
+      "cpuSeconds": 36.28125,
+      "ramMiB": 805.078125,
+      "deviceVramPeakMiB": 1385.0,
+      "deviceMeanUtilization": [
+        27.74074074074074,
+        23.77777777777778,
+        0.0
+      ],
+      "outputBytes": 59971610,
+      "error": null
+    },
+    {
+      "mode": "cpu",
+      "scenario": "two-png",
+      "seconds": 6.104864399996586,
+      "exitCode": 0,
+      "cpuSeconds": 17.28125,
+      "ramMiB": 613.56640625,
+      "deviceVramPeakMiB": 1295.0,
+      "deviceMeanUtilization": [
+        16.454545454545453,
+        46.45454545454545,
+        0.0
+      ],
+      "outputBytes": 57073317,
+      "error": null
+    },
+    {
+      "mode": "placebo",
+      "scenario": "two-png",
+      "seconds": 8.735682099999394,
+      "exitCode": 0,
+      "cpuSeconds": 18.71875,
+      "ramMiB": 735.484375,
+      "deviceVramPeakMiB": 1414.0,
+      "deviceMeanUtilization": [
+        39.4375,
+        32.6875,
+        0.0
+      ],
+      "outputBytes": 57339400,
+      "error": null
+    },
+    {
+      "mode": "cpu",
+      "scenario": "six-layers",
+      "seconds": 15.783289599989075,
+      "exitCode": 0,
+      "cpuSeconds": 39.78125,
+      "ramMiB": 766.5390625,
+      "deviceVramPeakMiB": 1293.0,
+      "deviceMeanUtilization": [
+        16.517241379310345,
+        26.689655172413794,
+        0.0
+      ],
+      "outputBytes": 59976280,
+      "error": null
+    },
+    {
+      "mode": "placebo",
+      "scenario": "six-layers",
+      "seconds": 16.360469500010367,
+      "exitCode": 0,
+      "cpuSeconds": 39.359375,
+      "ramMiB": 814.890625,
+      "deviceVramPeakMiB": 1547.0,
+      "deviceMeanUtilization": [
+        28.5,
+        20.5,
+        0.0
+      ],
+      "outputBytes": 60059215,
+      "error": null
+    },
+    {
+      "mode": "cpu",
+      "scenario": "transform",
+      "seconds": 12.647139000007883,
+      "exitCode": 0,
+      "cpuSeconds": 37.578125,
+      "ramMiB": 625.06640625,
+      "deviceVramPeakMiB": 1295.0,
+      "deviceMeanUtilization": [
+        14.782608695652174,
+        28.347826086956523,
+        0.0
+      ],
+      "outputBytes": 60087062,
+      "error": null
+    },
+    {
+      "mode": "placebo",
+      "scenario": "transform",
+      "seconds": 15.436924500012537,
+      "exitCode": 0,
+      "cpuSeconds": 38.65625,
+      "ramMiB": 786.70703125,
+      "deviceVramPeakMiB": 1385.0,
+      "deviceMeanUtilization": [
+        26.964285714285715,
+        22.535714285714285,
+        0.0
+      ],
+      "outputBytes": 60112430,
+      "error": null
+    },
+    {
+      "mode": "cpu",
+      "scenario": "subtitle",
+      "seconds": 12.253354300017236,
+      "exitCode": 0,
+      "cpuSeconds": 37.3125,
+      "ramMiB": 629.296875,
+      "deviceVramPeakMiB": 1355.0,
+      "deviceMeanUtilization": [
+        12.136363636363637,
+        27.636363636363637,
+        0.0
+      ],
+      "outputBytes": 60017342,
+      "error": null
+    },
+    {
+      "mode": "placebo",
+      "scenario": "subtitle",
+      "seconds": 15.199439999996684,
+      "exitCode": 0,
+      "cpuSeconds": 36.453125,
+      "ramMiB": 792.51171875,
+      "deviceVramPeakMiB": 1374.0,
+      "deviceMeanUtilization": [
+        25.678571428571427,
+        24.785714285714285,
+        0.0
+      ],
+      "outputBytes": 59647806,
+      "error": null
+    },
+    {
+      "mode": "cpu",
+      "scenario": "effects",
+      "seconds": 15.151671200001147,
+      "exitCode": 0,
+      "cpuSeconds": 44.140625,
+      "ramMiB": 816.19921875,
+      "deviceVramPeakMiB": 1466.0,
+      "deviceMeanUtilization": [
+        14.814814814814815,
+        28.333333333333332,
+        0.0
+      ],
+      "outputBytes": 62117080,
+      "error": null
+    },
+    {
+      "mode": "placebo",
+      "scenario": "effects",
+      "seconds": 22.019713199988473,
+      "exitCode": 0,
+      "cpuSeconds": 47.71875,
+      "ramMiB": 979.03515625,
+      "deviceVramPeakMiB": 1528.0,
+      "deviceMeanUtilization": [
+        27.71794871794872,
+        24.256410256410255,
+        0.0
+      ],
+      "outputBytes": 62078916,
+      "error": null
+    },
+    {
+      "mode": "cuda",
+      "scenario": "two-video",
+      "seconds": 12.167959599988535,
+      "exitCode": 0,
+      "cpuSeconds": 35.296875,
+      "ramMiB": 750.03125,
+      "deviceVramPeakMiB": 1640.0,
+      "deviceMeanUtilization": [
+        24.0,
+        24.5,
+        0.0
+      ],
+      "outputBytes": 60005465,
+      "error": null
+    },
+    {
+      "mode": "vulkan",
+      "scenario": "two-video",
+      "seconds": 18.73640430002706,
+      "exitCode": 0,
+      "cpuSeconds": 44.390625,
+      "ramMiB": 789.19140625,
+      "deviceVramPeakMiB": 2013.0,
+      "deviceMeanUtilization": [
+        23.294117647058822,
+        18.264705882352942,
+        0.0
+      ],
+      "outputBytes": 59896986,
+      "error": null
+    },
+    {
+      "mode": "cuda",
+      "scenario": "two-png",
+      "seconds": 6.39046090003103,
+      "exitCode": 0,
+      "cpuSeconds": 17.53125,
+      "ramMiB": 776.6484375,
+      "deviceVramPeakMiB": 1566.0,
+      "deviceMeanUtilization": [
+        28.333333333333332,
+        39.583333333333336,
+        0.0
+      ],
+      "outputBytes": 57302647,
+      "error": null
+    },
+    {
+      "mode": "vulkan",
+      "scenario": "two-png",
+      "seconds": 9.84998280002037,
+      "exitCode": 0,
+      "cpuSeconds": 20.53125,
+      "ramMiB": 712.0234375,
+      "deviceVramPeakMiB": 2054.0,
+      "deviceMeanUtilization": [
+        34.94444444444444,
+        32.27777777777778,
+        0.0
+      ],
+      "outputBytes": 57161514,
+      "error": null
+    },
+    {
+      "mode": "cuda",
+      "scenario": "six-layers",
+      "seconds": 11.973540299979504,
+      "exitCode": 0,
+      "cpuSeconds": 35.421875,
+      "ramMiB": 1094.8046875,
+      "deviceVramPeakMiB": 1915.0,
+      "deviceMeanUtilization": [
+        20.0,
+        24.818181818181817,
+        0.0
+      ],
+      "outputBytes": 59984173,
+      "error": null
+    },
+    {
+      "mode": "vulkan",
+      "scenario": "six-layers",
+      "seconds": 19.92479739995906,
+      "exitCode": 0,
+      "cpuSeconds": 47.953125,
+      "ramMiB": 806.6015625,
+      "deviceVramPeakMiB": 2926.0,
+      "deviceMeanUtilization": [
+        25.0,
+        19.916666666666668,
+        0.0
+      ],
+      "outputBytes": 59956496,
+      "error": null
+    },
+    {
+      "mode": "cuda",
+      "scenario": "transform",
+      "seconds": 17.022976600041147,
+      "exitCode": 0,
+      "cpuSeconds": 44.0,
+      "ramMiB": 746.22265625,
+      "deviceVramPeakMiB": 1458.0,
+      "deviceMeanUtilization": [
+        21.096774193548388,
+        20.612903225806452,
+        0.0
+      ],
+      "outputBytes": 60089996,
+      "error": null
+    },
+    {
+      "mode": "vulkan",
+      "scenario": "transform",
+      "seconds": 19.506850000005215,
+      "exitCode": 0,
+      "cpuSeconds": 45.453125,
+      "ramMiB": 756.890625,
+      "deviceVramPeakMiB": 1872.0,
+      "deviceMeanUtilization": [
+        25.742857142857144,
+        18.057142857142857,
+        0.0
+      ],
+      "outputBytes": 60087062,
+      "error": null
+    },
+    {
+      "mode": "cuda",
+      "scenario": "subtitle",
+      "seconds": 11.989133300026879,
+      "exitCode": 0,
+      "cpuSeconds": 34.84375,
+      "ramMiB": 749.125,
+      "deviceVramPeakMiB": 1449.0,
+      "deviceMeanUtilization": [
+        25.045454545454547,
+        31.045454545454547,
+        0.0
+      ],
+      "outputBytes": 60054921,
+      "error": null
+    },
+    {
+      "mode": "vulkan",
+      "scenario": "subtitle",
+      "seconds": 19.582834300003015,
+      "exitCode": 0,
+      "cpuSeconds": 43.921875,
+      "ramMiB": 762.06640625,
+      "deviceVramPeakMiB": 1816.0,
+      "deviceMeanUtilization": [
+        28.34285714285714,
+        21.62857142857143,
+        0.0
+      ],
+      "outputBytes": 60017342,
+      "error": null
+    },
+    {
+      "mode": "cuda",
+      "scenario": "effects",
+      "seconds": 13.246406999998726,
+      "exitCode": 0,
+      "cpuSeconds": 37.6875,
+      "ramMiB": 935.49609375,
+      "deviceVramPeakMiB": 1499.0,
+      "deviceMeanUtilization": [
+        24.166666666666668,
+        35.375,
+        0.0
+      ],
+      "outputBytes": 62057916,
+      "error": null
+    },
+    {
+      "mode": "vulkan",
+      "scenario": "effects",
+      "seconds": 20.515054399962537,
+      "exitCode": 0,
+      "cpuSeconds": 47.390625,
+      "ramMiB": 949.671875,
+      "deviceVramPeakMiB": 1842.0,
+      "deviceMeanUtilization": [
+        26.7027027027027,
+        25.08108108108108,
+        0.0
+      ],
+      "outputBytes": 62117080,
+      "error": null
+    }
+  ],
+  "resourceRanges": {
+    "cpu": {
+      "seconds": [
+        6.104864399996586,
+        15.783289599989075
+      ],
+      "cpuSeconds": [
+        17.28125,
+        44.140625
+      ],
+      "ramMiB": [
+        613.56640625,
+        816.19921875
+      ],
+      "deviceVramPeakMiB": [
+        1293.0,
+        1466.0
+      ]
+    },
+    "cuda": {
+      "seconds": [
+        6.39046090003103,
+        17.022976600041147
+      ],
+      "cpuSeconds": [
+        17.53125,
+        44.0
+      ],
+      "ramMiB": [
+        746.22265625,
+        1094.8046875
+      ],
+      "deviceVramPeakMiB": [
+        1449.0,
+        1915.0
+      ]
+    },
+    "vulkan": {
+      "seconds": [
+        9.84998280002037,
+        20.515054399962537
+      ],
+      "cpuSeconds": [
+        20.53125,
+        47.953125
+      ],
+      "ramMiB": [
+        712.0234375,
+        949.671875
+      ],
+      "deviceVramPeakMiB": [
+        1816.0,
+        2926.0
+      ]
+    },
+    "placebo": {
+      "seconds": [
+        8.735682099999394,
+        22.019713199988473
+      ],
+      "cpuSeconds": [
+        18.71875,
+        47.71875
+      ],
+      "ramMiB": [
+        735.484375,
+        979.03515625
+      ],
+      "deviceVramPeakMiB": [
+        1374.0,
+        1547.0
+      ]
+    }
+  },
+  "quality": [
+    {
+      "audioIdentical": true,
+      "mode": "cuda",
+      "scenario": "two-video",
+      "frame15Ssim": 0.994394,
+      "samples": [
+        {
+          "time": 5,
+          "mae": 0.6642357896090535,
+          "p99": 4.0,
+          "edgeMae": 1.2352890452538632,
+          "edgeP99": 6.0
+        },
+        {
+          "time": 15,
+          "mae": 1.2939348636831276,
+          "p99": 6.0,
+          "edgeMae": 2.2751621136865343,
+          "edgeP99": 11.0
+        },
+        {
+          "time": 25,
+          "mae": 0.5583399241255144,
+          "p99": 4.0,
+          "edgeMae": 1.4321192052980132,
+          "edgeP99": 9.0
+        }
+      ]
+    },
+    {
+      "audioIdentical": true,
+      "mode": "vulkan",
+      "scenario": "two-video",
+      "frame15Ssim": 1.0,
+      "samples": [
+        {
+          "time": 5,
+          "mae": 0.0,
+          "p99": 0.0,
+          "edgeMae": 0.0,
+          "edgeP99": 0.0
+        },
+        {
+          "time": 15,
+          "mae": 0.0,
+          "p99": 0.0,
+          "edgeMae": 0.0,
+          "edgeP99": 0.0
+        },
+        {
+          "time": 25,
+          "mae": 0.0,
+          "p99": 0.0,
+          "edgeMae": 0.0,
+          "edgeP99": 0.0
+        }
+      ]
+    },
+    {
+      "audioIdentical": true,
+      "mode": "placebo",
+      "scenario": "two-video",
+      "frame15Ssim": 0.994135,
+      "samples": [
+        {
+          "time": 5,
+          "mae": 0.7007248263888889,
+          "p99": 4.0,
+          "edgeMae": 0.8641176876379691,
+          "edgeP99": 5.0
+        },
+        {
+          "time": 15,
+          "mae": 1.3093960583847737,
+          "p99": 6.0,
+          "edgeMae": 1.9309982064017661,
+          "edgeP99": 9.0
+        },
+        {
+          "time": 25,
+          "mae": 0.6069401041666667,
+          "p99": 4.0,
+          "edgeMae": 0.9443122240618101,
+          "edgeP99": 5.0
+        }
+      ]
+    },
+    {
+      "audioIdentical": true,
+      "mode": "cuda",
+      "scenario": "two-png",
+      "frame15Ssim": 0.995202,
+      "samples": [
+        {
+          "time": 5,
+          "mae": 0.5634294624485596,
+          "p99": 4.0,
+          "edgeMae": 0.6752840909090909,
+          "edgeP99": 4.0
+        },
+        {
+          "time": 15,
+          "mae": 1.0623424639917696,
+          "p99": 5.0,
+          "edgeMae": 1.043560606060606,
+          "edgeP99": 5.81000000000131
+        },
+        {
+          "time": 25,
+          "mae": 0.22507474922839507,
+          "p99": 3.0,
+          "edgeMae": 0.38707386363636365,
+          "edgeP99": 4.0
+        }
+      ]
+    },
+    {
+      "audioIdentical": true,
+      "mode": "vulkan",
+      "scenario": "two-png",
+      "frame15Ssim": 0.995414,
+      "samples": [
+        {
+          "time": 5,
+          "mae": 0.5510333076131687,
+          "p99": 4.0,
+          "edgeMae": 0.7035984848484849,
+          "edgeP99": 4.0
+        },
+        {
+          "time": 15,
+          "mae": 1.0489250578703704,
+          "p99": 5.0,
+          "edgeMae": 1.179498106060606,
+          "edgeP99": 6.0
+        },
+        {
+          "time": 25,
+          "mae": 0.19896846064814816,
+          "p99": 3.0,
+          "edgeMae": 0.19142992424242425,
+          "edgeP99": 3.0
+        }
+      ]
+    },
+    {
+      "audioIdentical": true,
+      "mode": "placebo",
+      "scenario": "two-png",
+      "frame15Ssim": 0.993528,
+      "samples": [
+        {
+          "time": 5,
+          "mae": 0.7122534079218107,
+          "p99": 4.0,
+          "edgeMae": 0.6917613636363636,
+          "edgeP99": 4.0
+        },
+        {
+          "time": 15,
+          "mae": 1.1451559284979425,
+          "p99": 5.0,
+          "edgeMae": 1.068560606060606,
+          "edgeP99": 5.0
+        },
+        {
+          "time": 25,
+          "mae": 0.39041168338477367,
+          "p99": 3.0,
+          "edgeMae": 0.4824810606060606,
+          "edgeP99": 4.0
+        }
+      ]
+    },
+    {
+      "audioIdentical": true,
+      "mode": "cuda",
+      "scenario": "six-layers",
+      "frame15Ssim": 0.99447,
+      "samples": [
+        {
+          "time": 5,
+          "mae": 0.6899943737139917,
+          "p99": 4.0,
+          "edgeMae": 1.2327366169977925,
+          "edgeP99": 6.0
+        },
+        {
+          "time": 15,
+          "mae": 1.230134548611111,
+          "p99": 6.0,
+          "edgeMae": 2.1509726821192054,
+          "edgeP99": 10.0
+        },
+        {
+          "time": 25,
+          "mae": 0.5971694958847736,
+          "p99": 4.0,
+          "edgeMae": 1.440518073951435,
+          "edgeP99": 9.0
+        }
+      ]
+    },
+    {
+      "audioIdentical": true,
+      "mode": "vulkan",
+      "scenario": "six-layers",
+      "frame15Ssim": 0.995021,
+      "samples": [
+        {
+          "time": 5,
+          "mae": 0.5766126543209876,
+          "p99": 4.0,
+          "edgeMae": 0.5589472958057395,
+          "edgeP99": 4.0
+        },
+        {
+          "time": 15,
+          "mae": 1.172799157664609,
+          "p99": 6.0,
+          "edgeMae": 1.7745412527593818,
+          "edgeP99": 8.0
+        },
+        {
+          "time": 25,
+          "mae": 0.49619486239711935,
+          "p99": 4.0,
+          "edgeMae": 0.8773109823399559,
+          "edgeP99": 5.0
+        }
+      ]
+    },
+    {
+      "audioIdentical": true,
+      "mode": "placebo",
+      "scenario": "six-layers",
+      "frame15Ssim": 0.992747,
+      "samples": [
+        {
+          "time": 5,
+          "mae": 0.795587545010288,
+          "p99": 4.0,
+          "edgeMae": 0.9709230132450332,
+          "edgeP99": 5.0
+        },
+        {
+          "time": 15,
+          "mae": 1.296306423611111,
+          "p99": 6.0,
+          "edgeMae": 1.9065604304635762,
+          "edgeP99": 9.0
+        },
+        {
+          "time": 25,
+          "mae": 0.675122170781893,
+          "p99": 4.0,
+          "edgeMae": 1.0434602649006623,
+          "edgeP99": 6.0
+        }
+      ]
+    },
+    {
+      "audioIdentical": true,
+      "mode": "cuda",
+      "scenario": "transform",
+      "frame15Ssim": 0.993365,
+      "samples": [
+        {
+          "time": 5,
+          "mae": 0.7499173739711934,
+          "p99": 5.0,
+          "edgeMae": 1.4840645695364238,
+          "edgeP99": 6.0
+        },
+        {
+          "time": 15,
+          "mae": 1.2419069894547325,
+          "p99": 6.0,
+          "edgeMae": 1.9785975441501105,
+          "edgeP99": 8.0
+        },
+        {
+          "time": 25,
+          "mae": 0.6377186213991769,
+          "p99": 5.0,
+          "edgeMae": 1.609875137969095,
+          "edgeP99": 8.0
+        }
+      ]
+    },
+    {
+      "audioIdentical": true,
+      "mode": "vulkan",
+      "scenario": "transform",
+      "frame15Ssim": 1.0,
+      "samples": [
+        {
+          "time": 5,
+          "mae": 0.0,
+          "p99": 0.0,
+          "edgeMae": 0.0,
+          "edgeP99": 0.0
+        },
+        {
+          "time": 15,
+          "mae": 0.0,
+          "p99": 0.0,
+          "edgeMae": 0.0,
+          "edgeP99": 0.0
+        },
+        {
+          "time": 25,
+          "mae": 0.0,
+          "p99": 0.0,
+          "edgeMae": 0.0,
+          "edgeP99": 0.0
+        }
+      ]
+    },
+    {
+      "audioIdentical": true,
+      "mode": "placebo",
+      "scenario": "transform",
+      "frame15Ssim": 0.987605,
+      "samples": [
+        {
+          "time": 5,
+          "mae": 1.502488425925926,
+          "p99": 20.0,
+          "edgeMae": 5.389417770419426,
+          "edgeP99": 60.0
+        },
+        {
+          "time": 15,
+          "mae": 2.8370659722222222,
+          "p99": 37.0,
+          "edgeMae": 6.9998965231788075,
+          "edgeP99": 48.0
+        },
+        {
+          "time": 25,
+          "mae": 2.560828510802469,
+          "p99": 43.0,
+          "edgeMae": 10.578659630242825,
+          "edgeP99": 65.0
+        }
+      ]
+    },
+    {
+      "audioIdentical": true,
+      "mode": "cuda",
+      "scenario": "subtitle",
+      "frame15Ssim": 0.993104,
+      "samples": [
+        {
+          "time": 5,
+          "mae": 0.6915919174382716,
+          "p99": 4.0,
+          "edgeMae": 1.2127483443708609,
+          "edgeP99": 6.0
+        },
+        {
+          "time": 15,
+          "mae": 1.2595990869341565,
+          "p99": 6.0,
+          "edgeMae": 2.1845681567328916,
+          "edgeP99": 10.0
+        },
+        {
+          "time": 25,
+          "mae": 0.5789202353395062,
+          "p99": 4.0,
+          "edgeMae": 1.4674565397350994,
+          "edgeP99": 9.0
+        }
+      ]
+    },
+    {
+      "audioIdentical": true,
+      "mode": "vulkan",
+      "scenario": "subtitle",
+      "frame15Ssim": 1.0,
+      "samples": [
+        {
+          "time": 5,
+          "mae": 0.0,
+          "p99": 0.0,
+          "edgeMae": 0.0,
+          "edgeP99": 0.0
+        },
+        {
+          "time": 15,
+          "mae": 0.0,
+          "p99": 0.0,
+          "edgeMae": 0.0,
+          "edgeP99": 0.0
+        },
+        {
+          "time": 25,
+          "mae": 0.0,
+          "p99": 0.0,
+          "edgeMae": 0.0,
+          "edgeP99": 0.0
+        }
+      ]
+    },
+    {
+      "audioIdentical": true,
+      "mode": "placebo",
+      "scenario": "subtitle",
+      "frame15Ssim": 0.993057,
+      "samples": [
+        {
+          "time": 5,
+          "mae": 0.7257219328703703,
+          "p99": 4.0,
+          "edgeMae": 0.8078780353200883,
+          "edgeP99": 5.0
+        },
+        {
+          "time": 15,
+          "mae": 1.2644711291152264,
+          "p99": 6.0,
+          "edgeMae": 1.8422840783664458,
+          "edgeP99": 8.0
+        },
+        {
+          "time": 25,
+          "mae": 0.6057259516460906,
+          "p99": 4.0,
+          "edgeMae": 0.9553152593818984,
+          "edgeP99": 6.0
+        }
+      ]
+    },
+    {
+      "audioIdentical": true,
+      "mode": "cuda",
+      "scenario": "effects",
+      "frame15Ssim": 0.981005,
+      "samples": [
+        {
+          "time": 5,
+          "mae": 1.0614289158950618,
+          "p99": 7.0,
+          "edgeMae": 1.5714507450331126,
+          "edgeP99": 8.0
+        },
+        {
+          "time": 15,
+          "mae": 1.2171802662037037,
+          "p99": 7.0,
+          "edgeMae": 1.9570916114790287,
+          "edgeP99": 10.0
+        },
+        {
+          "time": 25,
+          "mae": 0.6995024755658437,
+          "p99": 5.0,
+          "edgeMae": 1.5268867273730684,
+          "edgeP99": 9.0
+        }
+      ]
+    },
+    {
+      "audioIdentical": true,
+      "mode": "vulkan",
+      "scenario": "effects",
+      "frame15Ssim": 1.0,
+      "samples": [
+        {
+          "time": 5,
+          "mae": 0.0,
+          "p99": 0.0,
+          "edgeMae": 0.0,
+          "edgeP99": 0.0
+        },
+        {
+          "time": 15,
+          "mae": 0.0,
+          "p99": 0.0,
+          "edgeMae": 0.0,
+          "edgeP99": 0.0
+        },
+        {
+          "time": 25,
+          "mae": 0.0,
+          "p99": 0.0,
+          "edgeMae": 0.0,
+          "edgeP99": 0.0
+        }
+      ]
+    },
+    {
+      "audioIdentical": true,
+      "mode": "placebo",
+      "scenario": "effects",
+      "frame15Ssim": 0.983297,
+      "samples": [
+        {
+          "time": 5,
+          "mae": 1.0671672453703704,
+          "p99": 7.0,
+          "edgeMae": 1.5578262969094923,
+          "edgeP99": 8.0
+        },
+        {
+          "time": 15,
+          "mae": 1.2124668852880658,
+          "p99": 7.0,
+          "edgeMae": 1.7967887693156732,
+          "edgeP99": 9.0
+        },
+        {
+          "time": 25,
+          "mae": 0.75268454218107,
+          "p99": 5.0,
+          "edgeMae": 1.2566397626931567,
+          "edgeP99": 7.0
+        }
+      ]
+    },
+    {
+      "mode": "cuda-resident",
+      "scenario": "two-video",
+      "validGeometry": false,
+      "actualDimensions": {
+        "width": 1088,
+        "height": 1920
+      }
+    }
+  ],
+  "profiles": [
+    {
+      "mode": "profile",
+      "scenario": "decode",
+      "seconds": 3.3904113000025973,
+      "exitCode": 0,
+      "cpuSeconds": 6.203125,
+      "ramMiB": 67.34765625,
+      "deviceVramPeakMiB": 841.0,
+      "deviceMeanUtilization": [
+        9.571428571428571,
+        0.0,
+        0.0
+      ],
+      "outputBytes": 0,
+      "error": null
+    },
+    {
+      "mode": "profile",
+      "scenario": "rgba",
+      "seconds": 3.5202907000202686,
+      "exitCode": 0,
+      "cpuSeconds": 7.625,
+      "ramMiB": 83.8515625,
+      "deviceVramPeakMiB": 841.0,
+      "deviceMeanUtilization": [
+        8.571428571428571,
+        0.0,
+        0.0
+      ],
+      "outputBytes": 0,
+      "error": null
+    },
+    {
+      "mode": "profile",
+      "scenario": "scale-rgba",
+      "seconds": 7.252755899971817,
+      "exitCode": 0,
+      "cpuSeconds": 19.5,
+      "ramMiB": 83.1015625,
+      "deviceVramPeakMiB": 842.0,
+      "deviceMeanUtilization": [
+        10.153846153846153,
+        0.0,
+        0.0
+      ],
+      "outputBytes": 0,
+      "error": null
+    },
+    {
+      "mode": "profile",
+      "scenario": "scale-yuv",
+      "seconds": 3.392791500024032,
+      "exitCode": 0,
+      "cpuSeconds": 9.0625,
+      "ramMiB": 69.34765625,
+      "deviceVramPeakMiB": 841.0,
+      "deviceMeanUtilization": [
+        8.0,
+        0.0,
+        0.0
+      ],
+      "outputBytes": 0,
+      "error": null
+    },
+    {
+      "mode": "profile",
+      "scenario": "vulkan-roundtrip",
+      "seconds": 5.6747651000041515,
+      "exitCode": 0,
+      "cpuSeconds": 10.796875,
+      "ramMiB": 216.56640625,
+      "deviceVramPeakMiB": 882.0,
+      "deviceMeanUtilization": [
+        35.72727272727273,
+        0.0,
+        0.0
+      ],
+      "outputBytes": 0,
+      "error": null
+    },
+    {
+      "mode": "profile",
+      "scenario": "cuda-roundtrip",
+      "seconds": 3.7318957000388764,
+      "exitCode": 0,
+      "cpuSeconds": 8.015625,
+      "ramMiB": 268.25,
+      "deviceVramPeakMiB": 1061.0,
+      "deviceMeanUtilization": [
+        28.142857142857142,
+        0.0,
+        0.0
+      ],
+      "outputBytes": 0,
+      "error": null
+    },
+    {
+      "mode": "cuda-resident",
+      "scenario": "two-video",
+      "seconds": 3.1740117999725044,
+      "exitCode": 0,
+      "cpuSeconds": 2.28125,
+      "ramMiB": 478.4921875,
+      "deviceVramPeakMiB": 1462.0,
+      "deviceMeanUtilization": [
+        13.333333333333334,
+        65.66666666666667,
+        46.166666666666664
+      ],
+      "outputBytes": 59653706,
+      "error": null
+    },
+    {
+      "mode": "cuda-resident",
+      "scenario": "two-video",
+      "seconds": 3.2173257000395097,
+      "exitCode": 0,
+      "cpuSeconds": 2.0625,
+      "ramMiB": 477.98828125,
+      "deviceVramPeakMiB": 1573.0,
+      "deviceMeanUtilization": [
+        18.333333333333332,
+        65.5,
+        53.333333333333336
+      ],
+      "outputBytes": 59653706,
+      "error": null
+    }
+  ],
+  "findings": [
+    "Decode-only 3.39s, RGBA conversion 3.52s, RGBA scale 7.25s versus YUV scale 3.39s: RGB scaling is a measurable cost. Changing scaling colour space is not pixel-neutral and was not applied.",
+    "CPU adding four small alpha images to two videos increased 11.30 to15.78s. CUDA uploaded composition 12.17 to11.97s (single-run noise); it scales better here, with higher RAM and nonzero pixel differences.",
+    "Upload/download plus conversion profiles: Vulkan RGBA5.67s, CUDA NV12 3.73s. These include decode/setup/format work; do not subtract unlike formats to claim pure PCIe latency.",
+    "Vulkan slower in all six cases. Libplacebo slower in all cases; opacity sample edge p99 difference48/255 is material. Neither integrated.",
+    "CUDA uploaded path is slower for two video/PNG/opacity, small gain in subtitle, larger gain six-layers/effects. YUV conversion changes edges/pixels; no full timeline/alpha/preview acceptance, so no production switch.",
+    "CUDA-resident decode/scale/overlay takes3.17–3.22s but produces1088x1920 rather than1080x1920 even on explicit scale retry. Failed output geometry; NOT a valid speedup or supported export path. Root of this experimental size mismatch was not established.",
+    "All 18 comparable GPU outputs have byte-identical decoded audio to CPU references. Vulkan exact sampled pixels in several scenes, but six-layer overlap may differ; see per-case values."
+  ],
+  "decision": "Keep production composition and prior identity-alpha optimization unchanged. Commit reproducible diagnostic scripts and evidence; no new GPU engine or unvalidated CPU optimization.",
+  "limits": [
+    "Still-image fixtures are small synthetic alpha PNGs, not representative of large photographic PNG/WebP workloads.",
+    "Resident path does not cover alpha, opacity, timeline gaps/trim, subtitles/effects; no production integration.",
+    "No new Tauri/WebView2 run; UI and production rendering untouched. Existing Python render/cancellation/fallback and TypeScript/Rust regressions rerun.",
+    "No pure per-filter asynchronous GPU latency or per-process VRAM isolation measured.",
+    "Static-image caching and RGB/YUV resampling changes remain unimplemented.",
+    "Initial syntax-failure logs retained only in ignored test-output; not counted in performance tables."
+  ],
+  "validation": {
+    "pythonPassed": 67,
+    "typescriptPassed": 68,
+    "rustPassed": 3,
+    "reactBuild": "passed",
+    "actualOutputs": 24,
+    "qualityComparisons": 18,
+    "invalidResidentGeometry": "1088x1920"
+  },
+  "reproduce": [
+    ".venv/Scripts/python.exe scripts/benchmark-layer-backends.py",
+    ".venv/Scripts/python.exe scripts/profile-layer-filters.py",
+    ".venv/Scripts/python.exe scripts/compare-layer-backends.py"
+  ],
+  "noInstaller": true,
+  "noPush": true
+}
