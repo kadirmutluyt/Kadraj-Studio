@@ -22,6 +22,15 @@ class CompositionTests(unittest.TestCase):
    subprocess.run([executable('ffmpeg'),'-v','error','-y','-f','lavfi','-i','color=red:s=108x192:r=24:d=2','-c:v','libx264',str(p/'source.mp4')],check=True,capture_output=True,creationflags=FLAGS)
    s=dict(version=1,assets=[dict(id='v',path=str(p/'source.mp4'),kind='video',duration=2),dict(id='i',path=str(p/'alpha.png'),kind='image',duration=5)],tracks=[dict(id='top',kind='video'),dict(id='bottom',kind='video')],clips=[dict(id='v',assetId='v',trackId='bottom',timelineStart=0,sourceStart=.2,sourceEnd=1.2,duration=1,volume=1),dict(id='i',assetId='i',trackId='top',timelineStart=.2,sourceStart=0,sourceEnd=.4,duration=.4,volume=1,transform=dict(x=0,y=0,scale=.5,opacity=1))])
    out=p/'out.mp4';export_sequence(s,out,[],{},lambda *a:None)
+   # Identity opacity removal must preserve every decoded pixel, including PNG edges.
+   from unittest.mock import patch
+   from engine.composition import layered_graph
+   def old_graph(*args,**kwargs):
+    return [g.replace(',settb=AVTB',',colorchannelmixer=aa=1,settb=AVTB') if '[layer' in g else g for g in layered_graph(*args,**kwargs)]
+   reference=p/'reference.mp4'
+   with patch('engine.sequence_export.layered_graph',side_effect=old_graph):export_sequence(s,reference,[],{},lambda *a:None)
+   def pixels(path):return subprocess.check_output([executable('ffmpeg'),'-v','error','-i',str(path),'-map','0:v','-f','framemd5','-'],creationflags=FLAGS)
+   self.assertEqual(pixels(out),pixels(reference))
    for t,yellow in [(0.1,False),(.4,True),(.8,False)]:
     pixel=subprocess.check_output([executable('ffmpeg'),'-v','error','-ss',str(t),'-i',str(out),'-vf','crop=2:2:540:960','-frames:v','1','-pix_fmt','rgb24','-f','rawvideo','pipe:1'],creationflags=FLAGS)
     self.assertEqual(pixel[1]>150,yellow)

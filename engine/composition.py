@@ -41,7 +41,9 @@ def layered_graph(sequence, clips, assets, info, fit, duration):
             t = transform(c)
             w,h,x,y = geometry(stream['width'], stream['height'], fit, t)
             start,end = c['timelineStart'],c['timelineStart']+c['duration']
-            graph.append(f'[{i}:v:0]setpts=PTS-STARTPTS,format=rgba,scale={w}:{h},setsar=1,fps=30,tpad=stop_mode=clone:stop_duration={c["duration"]},trim=duration={c["duration"]},colorchannelmixer=aa={t["opacity"]},settb=AVTB,setpts=PTS+{start}/TB[layer{i}]')
+            # Identity alpha mixing needlessly scans every full-resolution frame.
+            opacity = '' if t['opacity'] == 1 else f',colorchannelmixer=aa={t["opacity"]}'
+            graph.append(f'[{i}:v:0]setpts=PTS-STARTPTS,format=rgba,scale={w}:{h},setsar=1,fps=30,tpad=stop_mode=clone:stop_duration={c["duration"]},trim=duration={c["duration"]}{opacity},settb=AVTB,setpts=PTS+{start}/TB[layer{i}]')
             graph.append(f"[base{count}][layer{i}]overlay=x={x}:y={y}:format=rgb:alpha=straight:eof_action=pass:repeatlast=0:enable='gte(t,{start})*lt(t,{end})'[base{count+1}]")
             count += 1
     graph.append(f'[base{count}]format=yuv420p[cut]')

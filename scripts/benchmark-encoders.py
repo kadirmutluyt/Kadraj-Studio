@@ -66,7 +66,7 @@ def child(mode,name):
         def stage(self,stage,message,progress=None,**metrics):
             if metrics:events.append(dict(stage=stage,progress=progress,**metrics))
     sequence,cues,effects=project(name)
-    settings=dict(subtitleStyle={**DEFAULT,'animation':'fade'},encoder='nvenc' if mode=='nvenc' else 'cpu')
+    settings=dict(subtitleStyle={**DEFAULT,'animation':'fade'},encoder='nvenc' if mode.startswith('nvenc') else 'cpu')
     output=ROOT/f'{mode}-{name}.mp4'
     start=time.perf_counter()
     if name in ('single30','subtitle30','effects30'):

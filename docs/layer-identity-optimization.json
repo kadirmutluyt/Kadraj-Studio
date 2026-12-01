@@ -1,0 +1,85 @@
+{
+  "scope": "First measured safe optimization; GPU compositing evaluation remains incomplete",
+  "baseCommit": "272dd9e",
+  "before": {
+    "mode": "nvenc",
+    "scenario": "layers30",
+    "seconds": 32.08201489999192,
+    "outputSeconds": 30.0,
+    "averageFps": 28.05310086681079,
+    "realtimeSpeed": 0.9351033622270264,
+    "cpuSecondsSampled": 70.71875,
+    "cpuOneCorePercent": 220.43113632497506,
+    "peakWorkingSetMiB": 774.3828125,
+    "peakTempMiB": 56.87565803527832,
+    "outputMiB": 54.86330223083496,
+    "ffmpegCount": 1,
+    "lastFfmpegMetrics": {
+      "stage": "rendering",
+      "progress": 0.99,
+      "processedSeconds": 29.866667,
+      "totalSeconds": 30,
+      "fps": 29.49,
+      "speed": 0.979,
+      "frame": 900.0
+    },
+    "gpuDeviceMeanEncodePercent": 12.155172413793103,
+    "gpuDeviceMeanDecodePercent": 1.8275862068965518,
+    "encoder": "h264_nvenc"
+  },
+  "after": {
+    "mode": "nvenc-identity",
+    "scenario": "layers30",
+    "seconds": 18.635463099984918,
+    "outputSeconds": 30.0,
+    "averageFps": 48.295016612746714,
+    "realtimeSpeed": 1.6098338870915572,
+    "cpuSecondsSampled": 45.296875,
+    "cpuOneCorePercent": 243.06814784783458,
+    "peakWorkingSetMiB": 744.5078125,
+    "peakTempMiB": 56.87563514709473,
+    "outputMiB": 54.86330223083496,
+    "ffmpegCount": 1,
+    "lastFfmpegMetrics": {
+      "stage": "rendering",
+      "progress": 0.99,
+      "processedSeconds": 29.866667,
+      "totalSeconds": 30,
+      "fps": 52.76,
+      "speed": 1.75,
+      "frame": 900.0
+    },
+    "gpuDeviceMeanEncodePercent": 22.205882352941178,
+    "gpuDeviceMeanDecodePercent": 0.0,
+    "encoder": "h264_nvenc"
+  },
+  "byteIdenticalMp4": true,
+  "all900DecodedFrameHashesIdentical": true,
+  "cause": "Unnecessary colorchannelmixer aa=1 on fully opaque layers scans/converts frames. Removing it reduced wall time by 41.9%; other bottlenecks were not isolated.",
+  "change": "Skip identity alpha mixer; retain all partial-opacity processing, RGBA composition, timing, NVENC and CPU fallback.",
+  "tests": {
+    "pythonRelevant": 11,
+    "compositionWithNewPixelRegression": 2,
+    "typescript": 68,
+    "rust": 3,
+    "reactBuild": "passed"
+  },
+  "gpuReview": {
+    "overlay_cuda": "Present. Requires compatible CUDA frames; full project alpha/timing benchmark not performed.",
+    "overlay_vulkan": "Present. Installed help restricts x/y to nonnegative integers and does not expose the CPU overlay timing options; not a drop-in replacement.",
+    "libplacebo": "Present, inputs and position/alpha controls listed; full project correctness/performance not evaluated."
+  },
+  "remaining": [
+    "Six-scenario GPU comparison including decode/upload/download isolation",
+    "VRAM measurement",
+    "New native WebView2 comparison",
+    "2 videos + 4 images exceeds existing 4-total-visual guard; not changed"
+  ],
+  "reference": "https://ffmpeg.org/ffmpeg-filters.html",
+  "notes": [
+    "GPU utilization is device-wide sampled encoder utilization, not isolated per-process.",
+    "Peak working set excludes dedicated VRAM.",
+    "Previous baseline retained; optimized run repeated at 18.52 and 18.64 seconds.",
+    "No production installer or push."
+  ]
+}
