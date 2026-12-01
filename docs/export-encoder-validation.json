@@ -1,0 +1,1062 @@
+{
+  "date": "2026-12-01",
+  "baseCommit": "c15a471",
+  "branch": "codex/multitrack-foundation",
+  "hardware": {
+    "cpu": "Intel Core i7-10700",
+    "logicalProcessors": 16,
+    "gpu": "NVIDIA GeForce RTX 4060 Ti",
+    "gpuMemoryMiB": 8188,
+    "driver": "610.88",
+    "ffmpeg": "8.1.2-full_build-www.gyan.dev"
+  },
+  "method": [
+    "Local real football footage repeated into one 30-second 1080x1920/30 FPS fixture; fixture preparation is excluded. Same fixture for all encoders. No uploaded or committed media.",
+    "CPU: libx264 fast CRF20, 2 encoder threads. NVENC: h264_nvenc p6 tune=hq VBR CQ19 b:v=0. Both H.264 yuv420p, AAC192k, identical filter graphs and timelines.",
+    "Exports run serially. Tests/builds run after all timed benchmarks. Baseline first three cases retained from 2026-11-30; remaining cases and all thread/NVENC measurements on 2026-12-01.",
+    "One run per scenario/mode; candidate and production NVENC independently run. CPU repeat of single30: 50.89s versus initial 46.92s; files byte-identical. Environment/cache variance exists; these are not statistical confidence intervals.",
+    "seconds includes engine preparation, FFmpeg, verification and publication. averageFps/realtimeSpeed are whole-export rates, while lastFfmpegMetrics is the actual final FFmpeg progress packet (not whole-batch rate).",
+    "Windows process-tree working set and cumulative CPU time sampled every 100ms. Short-lived processes can be missed. CPUOneCorePercent uses 100% per core; divide by 16 for machine-capacity percentage. Sampling includes child startup/probes around engine timing.",
+    "nvidia-smi encode/decode utilization sampled approximately every 500ms; device-wide and includes other applications. CPU runs can show background GPU decode. Dedicated VRAM peak was not measured.",
+    "peakTempMiB includes owned transaction intermediates AND staged final MP4, sampled and not total disk writes. Existing folders from externally interrupted prior sessions are excluded and left untouched."
+  ],
+  "sourceFixtureSha256": "528252d68e8bdfa8e5076183802973e8e392ded566db69f4d4a44a28a616699a",
+  "architecture": {
+    "small": "One FFmpeg render, simple sequential projects use concat, gaps use black color sources; no unconditional layered composition. Source trims are input seeks, audio aligned/mixed at 48kHz.",
+    "large": "More than 16 clips use bounded, frame-aligned batches (at most 30s each), x264 ultrafast CRF0/PCM MKV intermediates, then one final encode. 20-clip benchmark used two batches plus final pass. The total clip limit remains removed.",
+    "filters": "Composition/normalization first, Vignette/Floating Dust once, ASS last on the common timeline. Disabled effects/subtitles do not acquire a new pass. Encoder option does not touch preview or alignment.",
+    "publishing": "Only validated output is atomically replaced; cancellation watcher terminates FFmpeg and transaction directories are removed. GPU failure retries CPU inside same transaction; filter/disk errors and cancellation do not retry.",
+    "threadDecision": "Keep CPU default and its two-thread resource policy. More threads improve wall time but increase total CPU work and peak RAM; automatic threading consumed 862 MiB and about 12.76 cores. NVENC provides the larger gain at lower CPU cost."
+  },
+  "before": [
+    {
+      "mode": "cpu",
+      "scenario": "single30",
+      "seconds": 46.917304900009185,
+      "outputSeconds": 30.0,
+      "averageFps": 19.1826875375321,
+      "realtimeSpeed": 0.6394229179177368,
+      "cpuSecondsSampled": 110.9375,
+      "cpuOneCorePercent": 236.45326652166307,
+      "peakWorkingSetMiB": 447.70703125,
+      "peakTempMiB": 32.0607852935791,
+      "outputMiB": 32.0607852935791,
+      "ffmpegCount": 1,
+      "lastFfmpegMetrics": {
+        "stage": "rendering",
+        "progress": 0.99,
+        "processedSeconds": 29.933333,
+        "totalSeconds": 30.0,
+        "fps": 19.26,
+        "speed": 0.641,
+        "frame": 900.0
+      },
+      "gpuDeviceMeanEncodePercent": 0.0,
+      "gpuDeviceMeanDecodePercent": 0.1411764705882353,
+      "encoder": "libx264"
+    },
+    {
+      "mode": "cpu",
+      "scenario": "gap30",
+      "seconds": 48.1456950000138,
+      "outputSeconds": 30.0,
+      "averageFps": 18.693260113905136,
+      "realtimeSpeed": 0.6231086704635046,
+      "cpuSecondsSampled": 112.09375,
+      "cpuOneCorePercent": 232.82195843256156,
+      "peakWorkingSetMiB": 575.2890625,
+      "peakTempMiB": 28.106882095336914,
+      "outputMiB": 28.097481727600098,
+      "ffmpegCount": 1,
+      "lastFfmpegMetrics": {
+        "stage": "rendering",
+        "progress": 0.99,
+        "processedSeconds": 29.933333,
+        "totalSeconds": 30.0,
+        "fps": 18.79,
+        "speed": 0.625,
+        "frame": 900.0
+      },
+      "gpuDeviceMeanEncodePercent": 0.0,
+      "gpuDeviceMeanDecodePercent": 0.0,
+      "encoder": "libx264"
+    },
+    {
+      "mode": "cpu",
+      "scenario": "gap60",
+      "seconds": 99.08440880000126,
+      "outputSeconds": 60.0,
+      "averageFps": 18.166329312548488,
+      "realtimeSpeed": 0.6055443104182828,
+      "cpuSecondsSampled": 234.546875,
+      "cpuOneCorePercent": 236.71420947106364,
+      "peakWorkingSetMiB": 572.46875,
+      "peakTempMiB": 56.13636016845703,
+      "outputMiB": 56.1269416809082,
+      "ffmpegCount": 1,
+      "lastFfmpegMetrics": {
+        "stage": "rendering",
+        "progress": 0.99,
+        "processedSeconds": 59.933333,
+        "totalSeconds": 60.0,
+        "fps": 18.21,
+        "speed": 0.606,
+        "frame": 1800.0
+      },
+      "gpuDeviceMeanEncodePercent": 0.0,
+      "gpuDeviceMeanDecodePercent": 2.5819209039548023,
+      "encoder": "libx264"
+    },
+    {
+      "mode": "cpu",
+      "scenario": "twenty30",
+      "seconds": 63.616148700006306,
+      "outputSeconds": 30.0,
+      "averageFps": 14.147351236933819,
+      "realtimeSpeed": 0.47157837456446067,
+      "cpuSecondsSampled": 157.09375,
+      "cpuOneCorePercent": 246.9400509307858,
+      "peakWorkingSetMiB": 427.6953125,
+      "peakTempMiB": 410.3629264831543,
+      "outputMiB": 31.239290237426758,
+      "ffmpegCount": 3,
+      "lastFfmpegMetrics": {
+        "stage": "rendering",
+        "progress": 0.995,
+        "processedSeconds": 29.933333,
+        "totalSeconds": 30.0,
+        "fps": 17.61,
+        "speed": 0.586,
+        "frame": 900.0
+      },
+      "gpuDeviceMeanEncodePercent": 0.0,
+      "gpuDeviceMeanDecodePercent": 4.578947368421052,
+      "encoder": "libx264"
+    },
+    {
+      "mode": "cpu",
+      "scenario": "subtitle30",
+      "seconds": 51.873010800016345,
+      "outputSeconds": 30.0,
+      "averageFps": 17.350062896285873,
+      "realtimeSpeed": 0.5783354298761958,
+      "cpuSecondsSampled": 122.0625,
+      "cpuOneCorePercent": 235.31022803087717,
+      "peakWorkingSetMiB": 461.63671875,
+      "peakTempMiB": 32.52605724334717,
+      "outputMiB": 32.510250091552734,
+      "ffmpegCount": 1,
+      "lastFfmpegMetrics": {
+        "stage": "rendering",
+        "progress": 0.99,
+        "processedSeconds": 29.933333,
+        "totalSeconds": 30.0,
+        "fps": 17.43,
+        "speed": 0.58,
+        "frame": 900.0
+      },
+      "gpuDeviceMeanEncodePercent": 0.0,
+      "gpuDeviceMeanDecodePercent": 5.387096774193548,
+      "encoder": "libx264"
+    },
+    {
+      "mode": "cpu",
+      "scenario": "effects30",
+      "seconds": 53.71876579997479,
+      "outputSeconds": 30.0,
+      "averageFps": 16.753921773839828,
+      "realtimeSpeed": 0.5584640591279944,
+      "cpuSecondsSampled": 135.765625,
+      "cpuOneCorePercent": 252.73407342516367,
+      "peakWorkingSetMiB": 495.42578125,
+      "peakTempMiB": 32.12681865692139,
+      "outputMiB": 30.12135887145996,
+      "ffmpegCount": 1,
+      "lastFfmpegMetrics": {
+        "stage": "rendering",
+        "progress": 0.99,
+        "processedSeconds": 29.9,
+        "totalSeconds": 30.0,
+        "fps": 17.21,
+        "speed": 0.572,
+        "frame": 900.0
+      },
+      "gpuDeviceMeanEncodePercent": 0.0,
+      "gpuDeviceMeanDecodePercent": 3.536082474226804,
+      "encoder": "libx264"
+    },
+    {
+      "mode": "cpu",
+      "scenario": "layers30",
+      "seconds": 57.15490470000077,
+      "outputSeconds": 30.0,
+      "averageFps": 15.74668009200596,
+      "realtimeSpeed": 0.5248893364001986,
+      "cpuSecondsSampled": 192.421875,
+      "cpuOneCorePercent": 336.6673009254399,
+      "peakWorkingSetMiB": 678.5390625,
+      "peakTempMiB": 35.21812152862549,
+      "outputMiB": 33.203630447387695,
+      "ffmpegCount": 1,
+      "lastFfmpegMetrics": {
+        "stage": "rendering",
+        "progress": 0.99,
+        "processedSeconds": 29.9,
+        "totalSeconds": 30,
+        "fps": 16.18,
+        "speed": 0.538,
+        "frame": 900.0
+      },
+      "gpuDeviceMeanEncodePercent": 0.0,
+      "gpuDeviceMeanDecodePercent": 0.7475728155339806,
+      "encoder": "libx264"
+    }
+  ],
+  "candidate": [
+    {
+      "mode": "candidate",
+      "scenario": "single30",
+      "seconds": 5.220306899980642,
+      "outputSeconds": 30.0,
+      "averageFps": 172.40365695804923,
+      "realtimeSpeed": 5.746788565268307,
+      "cpuSecondsSampled": 9.265625,
+      "cpuOneCorePercent": 177.49195933354721,
+      "peakWorkingSetMiB": 540.69921875,
+      "peakTempMiB": 53.004849433898926,
+      "outputMiB": 53.00283145904541,
+      "ffmpegCount": 1,
+      "lastFfmpegMetrics": {
+        "stage": "rendering",
+        "progress": 0.99,
+        "processedSeconds": 29.9,
+        "totalSeconds": 30.0,
+        "fps": 226.64,
+        "speed": 7.53,
+        "frame": 900.0
+      },
+      "gpuDeviceMeanEncodePercent": 47.1,
+      "gpuDeviceMeanDecodePercent": 0.0,
+      "encoder": "h264_nvenc"
+    },
+    {
+      "mode": "candidate",
+      "scenario": "gap30",
+      "seconds": 4.722940900013782,
+      "outputSeconds": 30.0,
+      "averageFps": 190.5592339716497,
+      "realtimeSpeed": 6.351974465721656,
+      "cpuSecondsSampled": 9.84375,
+      "cpuOneCorePercent": 208.42416215649183,
+      "peakWorkingSetMiB": 641.12109375,
+      "peakTempMiB": 46.349759101867676,
+      "outputMiB": 46.34249401092529,
+      "ffmpegCount": 1,
+      "lastFfmpegMetrics": {
+        "stage": "rendering",
+        "progress": 0.99,
+        "processedSeconds": 29.9,
+        "totalSeconds": 30.0,
+        "fps": 202.72,
+        "speed": 6.73,
+        "frame": 900.0
+      },
+      "gpuDeviceMeanEncodePercent": 39.333333333333336,
+      "gpuDeviceMeanDecodePercent": 0.0,
+      "encoder": "h264_nvenc"
+    },
+    {
+      "mode": "candidate",
+      "scenario": "gap60",
+      "seconds": 8.666490100004012,
+      "outputSeconds": 60.0,
+      "averageFps": 207.69653910977948,
+      "realtimeSpeed": 6.923217970325983,
+      "cpuSecondsSampled": 19.265625,
+      "cpuOneCorePercent": 222.30020201593587,
+      "peakWorkingSetMiB": 637.0078125,
+      "peakTempMiB": 94.9254560470581,
+      "outputMiB": 94.91813468933105,
+      "ffmpegCount": 1,
+      "lastFfmpegMetrics": {
+        "stage": "rendering",
+        "progress": 0.99,
+        "processedSeconds": 59.9,
+        "totalSeconds": 60.0,
+        "fps": 215.1,
+        "speed": 7.16,
+        "frame": 1800.0
+      },
+      "gpuDeviceMeanEncodePercent": 55.4375,
+      "gpuDeviceMeanDecodePercent": 1.625,
+      "encoder": "h264_nvenc"
+    },
+    {
+      "mode": "candidate",
+      "scenario": "twenty30",
+      "seconds": 17.472259900008794,
+      "outputSeconds": 30.0,
+      "averageFps": 51.51022278460653,
+      "realtimeSpeed": 1.717007426153551,
+      "cpuSecondsSampled": 44.25,
+      "cpuOneCorePercent": 253.25859535764877,
+      "peakWorkingSetMiB": 529.19921875,
+      "peakTempMiB": 431.55132007598877,
+      "outputMiB": 52.42985820770264,
+      "ffmpegCount": 3,
+      "lastFfmpegMetrics": {
+        "stage": "rendering",
+        "progress": 0.995,
+        "processedSeconds": 29.9,
+        "totalSeconds": 30.0,
+        "fps": 171.41,
+        "speed": 5.69,
+        "frame": 900.0
+      },
+      "gpuDeviceMeanEncodePercent": 14.96875,
+      "gpuDeviceMeanDecodePercent": 1.96875,
+      "encoder": "h264_nvenc"
+    },
+    {
+      "mode": "candidate",
+      "scenario": "subtitle30",
+      "seconds": 4.04493810000713,
+      "outputSeconds": 30.0,
+      "averageFps": 222.50031465213613,
+      "realtimeSpeed": 7.416677155071204,
+      "cpuSecondsSampled": 10.046875,
+      "cpuOneCorePercent": 248.38142764118666,
+      "peakWorkingSetMiB": 548.95703125,
+      "peakTempMiB": 53.23636436462402,
+      "outputMiB": 53.21760654449463,
+      "ffmpegCount": 1,
+      "lastFfmpegMetrics": {
+        "stage": "rendering",
+        "progress": 0.99,
+        "processedSeconds": 29.9,
+        "totalSeconds": 30.0,
+        "fps": 237.93,
+        "speed": 7.9,
+        "frame": 900.0
+      },
+      "gpuDeviceMeanEncodePercent": 64.5,
+      "gpuDeviceMeanDecodePercent": 1.375,
+      "encoder": "h264_nvenc"
+    },
+    {
+      "mode": "candidate",
+      "scenario": "effects30",
+      "seconds": 8.583727499993984,
+      "outputSeconds": 30.0,
+      "averageFps": 104.84955399628318,
+      "realtimeSpeed": 3.4949851332094393,
+      "cpuSecondsSampled": 22.453125,
+      "cpuOneCorePercent": 261.577793563644,
+      "peakWorkingSetMiB": 588.77734375,
+      "peakTempMiB": 52.88865852355957,
+      "outputMiB": 50.879366874694824,
+      "ffmpegCount": 1,
+      "lastFfmpegMetrics": {
+        "stage": "rendering",
+        "progress": 0.99,
+        "processedSeconds": 29.866667,
+        "totalSeconds": 30.0,
+        "fps": 127.45,
+        "speed": 4.23,
+        "frame": 900.0
+      },
+      "gpuDeviceMeanEncodePercent": 34.875,
+      "gpuDeviceMeanDecodePercent": 3.0,
+      "encoder": "h264_nvenc"
+    },
+    {
+      "mode": "candidate",
+      "scenario": "layers30",
+      "seconds": 32.4649611999921,
+      "outputSeconds": 30.0,
+      "averageFps": 27.722195460385116,
+      "realtimeSpeed": 0.9240731820128372,
+      "cpuSecondsSampled": 72.390625,
+      "cpuOneCorePercent": 222.98078397216014,
+      "peakWorkingSetMiB": 779.76171875,
+      "peakTempMiB": 56.87565803527832,
+      "outputMiB": 54.86330223083496,
+      "ffmpegCount": 1,
+      "lastFfmpegMetrics": {
+        "stage": "rendering",
+        "progress": 0.99,
+        "processedSeconds": 29.866667,
+        "totalSeconds": 30,
+        "fps": 29.13,
+        "speed": 0.967,
+        "frame": 900.0
+      },
+      "gpuDeviceMeanEncodePercent": 12.220338983050848,
+      "gpuDeviceMeanDecodePercent": 3.7796610169491527,
+      "encoder": "h264_nvenc"
+    }
+  ],
+  "after": [
+    {
+      "mode": "nvenc",
+      "scenario": "single30",
+      "seconds": 4.387903099996038,
+      "outputSeconds": 30.0,
+      "averageFps": 205.10936077891344,
+      "realtimeSpeed": 6.836978692630448,
+      "cpuSecondsSampled": 8.890625,
+      "cpuOneCorePercent": 202.61671229722526,
+      "peakWorkingSetMiB": 540.484375,
+      "peakTempMiB": 53.00481128692627,
+      "outputMiB": 53.00283145904541,
+      "ffmpegCount": 1,
+      "lastFfmpegMetrics": {
+        "stage": "rendering",
+        "progress": 0.99,
+        "processedSeconds": 29.9,
+        "totalSeconds": 30.0,
+        "fps": 241.73,
+        "speed": 8.03,
+        "frame": 900.0
+      },
+      "gpuDeviceMeanEncodePercent": 63.333333333333336,
+      "gpuDeviceMeanDecodePercent": 0.0,
+      "encoder": "h264_nvenc"
+    },
+    {
+      "mode": "nvenc",
+      "scenario": "gap30",
+      "seconds": 4.872898000001442,
+      "outputSeconds": 30.0,
+      "averageFps": 184.6950213199073,
+      "realtimeSpeed": 6.156500710663577,
+      "cpuSecondsSampled": 10.28125,
+      "cpuOneCorePercent": 210.98840977169968,
+      "peakWorkingSetMiB": 636.79296875,
+      "peakTempMiB": 46.349799156188965,
+      "outputMiB": 46.34249401092529,
+      "ffmpegCount": 1,
+      "lastFfmpegMetrics": {
+        "stage": "rendering",
+        "progress": 0.99,
+        "processedSeconds": 29.9,
+        "totalSeconds": 30.0,
+        "fps": 197.82,
+        "speed": 6.57,
+        "frame": 900.0
+      },
+      "gpuDeviceMeanEncodePercent": 39.8,
+      "gpuDeviceMeanDecodePercent": 0.3,
+      "encoder": "h264_nvenc"
+    },
+    {
+      "mode": "nvenc",
+      "scenario": "gap60",
+      "seconds": 8.536898599995766,
+      "outputSeconds": 60.0,
+      "averageFps": 210.84940612986696,
+      "realtimeSpeed": 7.028313537662233,
+      "cpuSecondsSampled": 19.078125,
+      "cpuOneCorePercent": 223.47840701785378,
+      "peakWorkingSetMiB": 645.53515625,
+      "peakTempMiB": 94.92541694641113,
+      "outputMiB": 94.91813468933105,
+      "ffmpegCount": 1,
+      "lastFfmpegMetrics": {
+        "stage": "rendering",
+        "progress": 0.99,
+        "processedSeconds": 59.9,
+        "totalSeconds": 60.0,
+        "fps": 218.43,
+        "speed": 7.27,
+        "frame": 1800.0
+      },
+      "gpuDeviceMeanEncodePercent": 57.25,
+      "gpuDeviceMeanDecodePercent": 0.5,
+      "encoder": "h264_nvenc"
+    },
+    {
+      "mode": "nvenc",
+      "scenario": "twenty30",
+      "seconds": 17.875365799991414,
+      "outputSeconds": 30.0,
+      "averageFps": 50.348619998614645,
+      "realtimeSpeed": 1.6782873332871548,
+      "cpuSecondsSampled": 44.640625,
+      "cpuOneCorePercent": 249.732651625073,
+      "peakWorkingSetMiB": 531.03515625,
+      "peakTempMiB": 431.5493907928467,
+      "outputMiB": 52.42985820770264,
+      "ffmpegCount": 3,
+      "lastFfmpegMetrics": {
+        "stage": "rendering",
+        "progress": 0.995,
+        "processedSeconds": 29.9,
+        "totalSeconds": 30.0,
+        "fps": 165.22,
+        "speed": 5.49,
+        "frame": 900.0
+      },
+      "gpuDeviceMeanEncodePercent": 14.25,
+      "gpuDeviceMeanDecodePercent": 1.21875,
+      "encoder": "h264_nvenc"
+    },
+    {
+      "mode": "nvenc",
+      "scenario": "subtitle30",
+      "seconds": 4.200399599998491,
+      "outputSeconds": 30.0,
+      "averageFps": 214.26532847025396,
+      "realtimeSpeed": 7.142177615675132,
+      "cpuSecondsSampled": 10.03125,
+      "cpuOneCorePercent": 238.81656402413722,
+      "peakWorkingSetMiB": 548.85546875,
+      "peakTempMiB": 53.23632621765137,
+      "outputMiB": 53.21760654449463,
+      "ffmpegCount": 1,
+      "lastFfmpegMetrics": {
+        "stage": "rendering",
+        "progress": 0.99,
+        "processedSeconds": 29.9,
+        "totalSeconds": 30.0,
+        "fps": 230.67,
+        "speed": 7.66,
+        "frame": 900.0
+      },
+      "gpuDeviceMeanEncodePercent": 57.75,
+      "gpuDeviceMeanDecodePercent": 4.625,
+      "encoder": "h264_nvenc"
+    },
+    {
+      "mode": "nvenc",
+      "scenario": "effects30",
+      "seconds": 8.545032699999865,
+      "outputSeconds": 30.0,
+      "averageFps": 105.32434826141908,
+      "realtimeSpeed": 3.5108116087139694,
+      "cpuSecondsSampled": 22.9375,
+      "cpuOneCorePercent": 268.4308042495889,
+      "peakWorkingSetMiB": 588.75390625,
+      "peakTempMiB": 52.88869667053223,
+      "outputMiB": 50.879366874694824,
+      "ffmpegCount": 1,
+      "lastFfmpegMetrics": {
+        "stage": "rendering",
+        "progress": 0.99,
+        "processedSeconds": 29.866667,
+        "totalSeconds": 30.0,
+        "fps": 126.61,
+        "speed": 4.2,
+        "frame": 900.0
+      },
+      "gpuDeviceMeanEncodePercent": 29.9375,
+      "gpuDeviceMeanDecodePercent": 6.25,
+      "encoder": "h264_nvenc"
+    },
+    {
+      "mode": "nvenc",
+      "scenario": "layers30",
+      "seconds": 32.08201489999192,
+      "outputSeconds": 30.0,
+      "averageFps": 28.05310086681079,
+      "realtimeSpeed": 0.9351033622270264,
+      "cpuSecondsSampled": 70.71875,
+      "cpuOneCorePercent": 220.43113632497506,
+      "peakWorkingSetMiB": 774.3828125,
+      "peakTempMiB": 56.87565803527832,
+      "outputMiB": 54.86330223083496,
+      "ffmpegCount": 1,
+      "lastFfmpegMetrics": {
+        "stage": "rendering",
+        "progress": 0.99,
+        "processedSeconds": 29.866667,
+        "totalSeconds": 30,
+        "fps": 29.49,
+        "speed": 0.979,
+        "frame": 900.0
+      },
+      "gpuDeviceMeanEncodePercent": 12.155172413793103,
+      "gpuDeviceMeanDecodePercent": 1.8275862068965518,
+      "encoder": "h264_nvenc"
+    }
+  ],
+  "speedup": [
+    {
+      "scenario": "single30",
+      "factor": 10.692420463900296
+    },
+    {
+      "scenario": "gap30",
+      "factor": 9.880300182765893
+    },
+    {
+      "scenario": "gap60",
+      "factor": 11.606604862338461
+    },
+    {
+      "scenario": "twenty30",
+      "factor": 3.5588725518577564
+    },
+    {
+      "scenario": "subtitle30",
+      "factor": 12.349541886451703
+    },
+    {
+      "scenario": "effects30",
+      "factor": 6.286548885877949
+    },
+    {
+      "scenario": "layers30",
+      "factor": 1.7815247850911997
+    }
+  ],
+  "threadComparison": [
+    {
+      "mode": "cpu",
+      "scenario": "single30",
+      "seconds": 46.917304900009185,
+      "outputSeconds": 30.0,
+      "averageFps": 19.1826875375321,
+      "realtimeSpeed": 0.6394229179177368,
+      "cpuSecondsSampled": 110.9375,
+      "cpuOneCorePercent": 236.45326652166307,
+      "peakWorkingSetMiB": 447.70703125,
+      "peakTempMiB": 32.0607852935791,
+      "outputMiB": 32.0607852935791,
+      "ffmpegCount": 1,
+      "lastFfmpegMetrics": {
+        "stage": "rendering",
+        "progress": 0.99,
+        "processedSeconds": 29.933333,
+        "totalSeconds": 30.0,
+        "fps": 19.26,
+        "speed": 0.641,
+        "frame": 900.0
+      },
+      "gpuDeviceMeanEncodePercent": 0.0,
+      "gpuDeviceMeanDecodePercent": 0.1411764705882353,
+      "encoder": "libx264"
+    },
+    {
+      "mode": "threads4",
+      "scenario": "single30",
+      "seconds": 30.29569289999199,
+      "outputSeconds": 30.0,
+      "averageFps": 29.70719313042145,
+      "realtimeSpeed": 0.9902397710140484,
+      "cpuSecondsSampled": 132.140625,
+      "cpuOneCorePercent": 436.16967413884413,
+      "peakWorkingSetMiB": 485.78515625,
+      "peakTempMiB": 32.06459331512451,
+      "outputMiB": 32.06459331512451,
+      "ffmpegCount": 1,
+      "lastFfmpegMetrics": {
+        "stage": "rendering",
+        "progress": 0.99,
+        "processedSeconds": 29.933333,
+        "totalSeconds": 30.0,
+        "fps": 29.89,
+        "speed": 0.994,
+        "frame": 900.0
+      },
+      "gpuDeviceMeanEncodePercent": 0.0,
+      "gpuDeviceMeanDecodePercent": 0.3090909090909091,
+      "encoder": "libx264"
+    },
+    {
+      "mode": "threads8",
+      "scenario": "single30",
+      "seconds": 22.264657399995485,
+      "outputSeconds": 30.0,
+      "averageFps": 40.42280929057469,
+      "realtimeSpeed": 1.3474269763524895,
+      "cpuSecondsSampled": 172.21875,
+      "cpuOneCorePercent": 773.5072986123511,
+      "peakWorkingSetMiB": 560.890625,
+      "peakTempMiB": 32.07600021362305,
+      "outputMiB": 32.071885108947754,
+      "ffmpegCount": 1,
+      "lastFfmpegMetrics": {
+        "stage": "rendering",
+        "progress": 0.99,
+        "processedSeconds": 29.933333,
+        "totalSeconds": 30.0,
+        "fps": 40.8,
+        "speed": 1.36,
+        "frame": 900.0
+      },
+      "gpuDeviceMeanEncodePercent": 0.0,
+      "gpuDeviceMeanDecodePercent": 1.5384615384615385,
+      "encoder": "libx264"
+    },
+    {
+      "mode": "threads0",
+      "scenario": "single30",
+      "seconds": 15.907333000010112,
+      "outputSeconds": 30.0,
+      "averageFps": 56.57768024340899,
+      "realtimeSpeed": 1.8859226747802997,
+      "cpuSecondsSampled": 202.96875,
+      "cpuOneCorePercent": 1275.9445596560465,
+      "peakWorkingSetMiB": 862.2421875,
+      "peakTempMiB": 32.17282772064209,
+      "outputMiB": 32.17282772064209,
+      "ffmpegCount": 1,
+      "lastFfmpegMetrics": {
+        "stage": "rendering",
+        "progress": 0.99,
+        "processedSeconds": 29.933333,
+        "totalSeconds": 30.0,
+        "fps": 57.41,
+        "speed": 1.91,
+        "frame": 900.0
+      },
+      "gpuDeviceMeanEncodePercent": 0.0,
+      "gpuDeviceMeanDecodePercent": 1.625,
+      "encoder": "libx264"
+    }
+  ],
+  "cpuRepeat": {
+    "mode": "cpu-repeat",
+    "scenario": "single30",
+    "seconds": 50.894327799993334,
+    "outputSeconds": 30.0,
+    "averageFps": 17.683699518281443,
+    "realtimeSpeed": 0.5894566506093815,
+    "cpuSecondsSampled": 120.21875,
+    "cpuOneCorePercent": 236.21247238482192,
+    "peakWorkingSetMiB": 448.140625,
+    "peakTempMiB": 32.0607852935791,
+    "outputMiB": 32.0607852935791,
+    "ffmpegCount": 1,
+    "lastFfmpegMetrics": {
+      "stage": "rendering",
+      "progress": 0.99,
+      "processedSeconds": 29.933333,
+      "totalSeconds": 30.0,
+      "fps": 17.75,
+      "speed": 0.59,
+      "frame": 900.0
+    },
+    "gpuDeviceMeanEncodePercent": 1.0869565217391304,
+    "gpuDeviceMeanDecodePercent": 2.108695652173913,
+    "encoder": "libx264"
+  },
+  "cpuRepeatByteIdentical": true,
+  "quality": [
+    {
+      "scenario": "single30",
+      "comparison": "cpu-vs-nvenc",
+      "ssim": 0.99323,
+      "psnrDb": 47.927116,
+      "audioPcmIdentical": true,
+      "audioSamples": 1438895,
+      "videoStreams": [
+        {
+          "codec_name": "h264",
+          "width": 1080,
+          "height": 1920,
+          "pix_fmt": "yuv420p",
+          "avg_frame_rate": "30/1",
+          "nb_frames": "900"
+        },
+        {
+          "codec_name": "h264",
+          "width": 1080,
+          "height": 1920,
+          "pix_fmt": "yuv420p",
+          "avg_frame_rate": "30/1",
+          "nb_frames": "900"
+        }
+      ]
+    },
+    {
+      "scenario": "single30",
+      "comparison": "source-vs-cpu",
+      "ssim": 0.994623,
+      "psnrDb": 48.696425
+    },
+    {
+      "scenario": "single30",
+      "comparison": "source-vs-nvenc",
+      "ssim": 0.995791,
+      "psnrDb": 51.522178
+    },
+    {
+      "scenario": "single30",
+      "comparison": "source-vs-threads4",
+      "ssim": 0.994624,
+      "psnrDb": 48.699481
+    },
+    {
+      "scenario": "single30",
+      "comparison": "source-vs-threads8",
+      "ssim": 0.99462,
+      "psnrDb": 48.693409
+    },
+    {
+      "scenario": "single30",
+      "comparison": "source-vs-threads0",
+      "ssim": 0.994411,
+      "psnrDb": 48.506631
+    },
+    {
+      "scenario": "gap30",
+      "comparison": "cpu-vs-nvenc",
+      "ssim": 0.99415,
+      "psnrDb": 48.445184,
+      "audioPcmIdentical": true,
+      "audioSamples": 1440768,
+      "videoStreams": [
+        {
+          "codec_name": "h264",
+          "width": 1080,
+          "height": 1920,
+          "pix_fmt": "yuv420p",
+          "avg_frame_rate": "30/1",
+          "nb_frames": "900"
+        },
+        {
+          "codec_name": "h264",
+          "width": 1080,
+          "height": 1920,
+          "pix_fmt": "yuv420p",
+          "avg_frame_rate": "30/1",
+          "nb_frames": "900"
+        }
+      ]
+    },
+    {
+      "scenario": "gap60",
+      "comparison": "cpu-vs-nvenc",
+      "ssim": 0.993885,
+      "psnrDb": 48.38533,
+      "audioPcmIdentical": true,
+      "audioSamples": 2880512,
+      "videoStreams": [
+        {
+          "codec_name": "h264",
+          "width": 1080,
+          "height": 1920,
+          "pix_fmt": "yuv420p",
+          "avg_frame_rate": "30/1",
+          "nb_frames": "1800"
+        },
+        {
+          "codec_name": "h264",
+          "width": 1080,
+          "height": 1920,
+          "pix_fmt": "yuv420p",
+          "avg_frame_rate": "30/1",
+          "nb_frames": "1800"
+        }
+      ]
+    },
+    {
+      "scenario": "twenty30",
+      "comparison": "cpu-vs-nvenc",
+      "ssim": 0.993189,
+      "psnrDb": 47.922555,
+      "audioPcmIdentical": true,
+      "audioSamples": 1440768,
+      "videoStreams": [
+        {
+          "codec_name": "h264",
+          "width": 1080,
+          "height": 1920,
+          "pix_fmt": "yuv420p",
+          "avg_frame_rate": "30/1",
+          "nb_frames": "900"
+        },
+        {
+          "codec_name": "h264",
+          "width": 1080,
+          "height": 1920,
+          "pix_fmt": "yuv420p",
+          "avg_frame_rate": "30/1",
+          "nb_frames": "900"
+        }
+      ]
+    },
+    {
+      "scenario": "subtitle30",
+      "comparison": "cpu-vs-nvenc",
+      "ssim": 0.993156,
+      "psnrDb": 47.643156,
+      "audioPcmIdentical": true,
+      "audioSamples": 1438895,
+      "videoStreams": [
+        {
+          "codec_name": "h264",
+          "width": 1080,
+          "height": 1920,
+          "pix_fmt": "yuv420p",
+          "avg_frame_rate": "30/1",
+          "nb_frames": "900"
+        },
+        {
+          "codec_name": "h264",
+          "width": 1080,
+          "height": 1920,
+          "pix_fmt": "yuv420p",
+          "avg_frame_rate": "30/1",
+          "nb_frames": "900"
+        }
+      ]
+    },
+    {
+      "scenario": "effects30",
+      "comparison": "cpu-vs-nvenc",
+      "ssim": 0.993187,
+      "psnrDb": 48.017054,
+      "audioPcmIdentical": true,
+      "audioSamples": 1438895,
+      "videoStreams": [
+        {
+          "codec_name": "h264",
+          "width": 1080,
+          "height": 1920,
+          "pix_fmt": "yuv420p",
+          "avg_frame_rate": "30/1",
+          "nb_frames": "900"
+        },
+        {
+          "codec_name": "h264",
+          "width": 1080,
+          "height": 1920,
+          "pix_fmt": "yuv420p",
+          "avg_frame_rate": "30/1",
+          "nb_frames": "900"
+        }
+      ]
+    },
+    {
+      "scenario": "layers30",
+      "comparison": "cpu-vs-nvenc",
+      "ssim": 0.992311,
+      "psnrDb": 47.451469,
+      "audioPcmIdentical": true,
+      "audioSamples": 1440768,
+      "videoStreams": [
+        {
+          "codec_name": "h264",
+          "width": 1080,
+          "height": 1920,
+          "pix_fmt": "yuv420p",
+          "avg_frame_rate": "30/1",
+          "nb_frames": "900"
+        },
+        {
+          "codec_name": "h264",
+          "width": 1080,
+          "height": 1920,
+          "pix_fmt": "yuv420p",
+          "avg_frame_rate": "30/1",
+          "nb_frames": "900"
+        }
+      ]
+    }
+  ],
+  "visualInspection": "Source / CPU / NVENC frame at 5 seconds inspected side by side (test-output/encoder-benchmark/comparison.png); no observed framing/text/colour discontinuity at that sample. Full-stream SSIM/PSNR also measured; these are not a universal perceptual guarantee.",
+  "hardwareExperiments": [
+    {
+      "name": "decode-cpu",
+      "seconds": 3.3567589999875054,
+      "cpuSecondsSampled": 6.140625,
+      "peakWorkingSetMiB": 67.328125,
+      "exitCode": 0
+    },
+    {
+      "name": "audio-only",
+      "seconds": 0.6187199000269175,
+      "cpuSecondsSampled": 0.625,
+      "peakWorkingSetMiB": 30.96484375,
+      "exitCode": 0
+    },
+    {
+      "name": "cpu-scale-null",
+      "seconds": 3.5769939000019804,
+      "cpuSecondsSampled": 10.515625,
+      "peakWorkingSetMiB": 71.14453125,
+      "exitCode": 0
+    },
+    {
+      "name": "cpu-scale-nvenc",
+      "seconds": 3.7318132999935187,
+      "cpuSecondsSampled": 11.421875,
+      "peakWorkingSetMiB": 306.3671875,
+      "exitCode": 0
+    },
+    {
+      "name": "cuda-download-cpu-scale-nvenc",
+      "seconds": 3.141012599982787,
+      "cpuSecondsSampled": 5.421875,
+      "peakWorkingSetMiB": 307.5703125,
+      "exitCode": 0
+    },
+    {
+      "name": "cuda-scale-nvenc",
+      "seconds": 6.537604800018016,
+      "cpuSecondsSampled": 5.40625,
+      "peakWorkingSetMiB": 291.83984375,
+      "exitCode": 0
+    },
+    {
+      "name": "cuda-nvenc",
+      "seconds": 2.953311399993254,
+      "cpuSecondsSampled": 0.546875,
+      "peakWorkingSetMiB": 335.35546875,
+      "exitCode": 0
+    }
+  ],
+  "hardwareInterpretation": [
+    "CPU decode-only 3.36s and audio-only 0.62s versus 46.92s full CPU export supports encoding as dominant simple-project bottleneck; timings are not additive pipeline costs.",
+    "Common 720x1280 resize experiment: CPU decode/scale + NVENC 3.73s, CUDA decode -> hwdownload/nv12 -> CPU scale -> NVENC 3.14s, CUDA decode/scale_cuda + NVENC 6.54s. This does not isolate pure transfer latency; filters/drivers/startup overlap. No measured GPU-filter win to justify migration.",
+    "CUDA resident decode + NVENC without resize/audio took 2.95s. This is a feasibility experiment, not equivalent to the application composition/ASS/audio export.",
+    "h264_nvenc was actually exercised; hevc_nvenc/av1_nvenc and d3d11va were listed by FFmpeg but not implemented or runtime-validated in this task.",
+    "Layered export still costs 32.08s for 30s with low encoder occupancy (~12%); CPU composition/effects remain the likely limiting work. Large projects retain extra lossless encode and disk traffic.",
+    "No stream copy shortcut: arbitrary trims, black gaps, normalization, layers, gain changes, effects and subtitles require decoded frames/samples. No unvalidated keyframe/timestamp optimization."
+  ],
+  "reference": "https://docs.nvidia.com/video-technologies/video-codec-sdk/13.1/ffmpeg-with-nvidia-gpu/index.html",
+  "reproduce": [
+    ".venv/Scripts/python.exe scripts/benchmark-encoders.py prepare <local-video>",
+    ".venv/Scripts/python.exe scripts/benchmark-encoders.py suite cpu",
+    ".venv/Scripts/python.exe scripts/benchmark-encoders.py suite nvenc",
+    ".venv/Scripts/python.exe scripts/benchmark-encoders.py suite threads4 single30 (also threads8/threads0)",
+    ".venv/Scripts/python.exe scripts/analyze-encoders.py quality",
+    ".venv/Scripts/python.exe scripts/analyze-encoders.py hardware",
+    "Suites resume completed rows. Use a separate workspace copy/output folder for an independent full rerun; never mix concurrent timed jobs."
+  ],
+  "validation": {
+    "typescript": {
+      "passed": 68
+    },
+    "rust": {
+      "passed": 3
+    },
+    "reactBuild": "passed",
+    "edgeEditorShell": "passed including NVENC choice/quality disclosure/submit",
+    "nativeWebView2": "passed actual h264_nvenc layered export, PNG/WebP alpha, two video layers, positions/scale/opacity, pointer transforms, Space/W guards, seek/gap and Canvas comparison",
+    "nativeCanvasMp4MeanAbsoluteRgbError": 2.2197350823045268,
+    "python": {
+      "passed": 67,
+      "skipped": 0,
+      "seconds": 114.416,
+      "nvencOptIn": true,
+      "covers": [
+        "CPU fallback real FFmpeg failure",
+        "GPU render layer/ASS/effects/audio parity",
+        "cancellation and atomic output preservation",
+        "20/50/100 clip exports and 120-second CPU export",
+        "alignment, styles, timing and disabled-effect regressions"
+      ]
+    }
+  },
+  "limits": [
+    "NVENC is opt-in per application session; CPU remains default and fallback. Hardware/drivers may not support it. No NVDEC/GPU filter path enabled in production.",
+    "CQ19 and CRF20 are not equivalent quality scales. Tested NVENC files are about 1.64-1.69x larger, with higher source SSIM/PSNR in the single-video example; not quality-parity at equal bitrate.",
+    "Same-time 2 video / 4 total visual layers unchanged; dense per-frame batch guard and large-project intermediate disk requirements unchanged.",
+    "Only one real footage source plus existing synthetic regressions; no controlled CapCut benchmark. GPU VRAM, disk throughput and isolated transfer/startup latency not measured.",
+    "No production EXE/MSI/installer and no GitHub push. Only development Tauri build/test."
+  ]
+}

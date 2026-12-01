@@ -4,7 +4,7 @@ import { tasks, openOutput } from './runtime';
 import type { Notice, Task } from './store';
 import './tasks.css';
 
-const stages: Record<string,string> = { queued:'Sırada',starting:'Başlatılıyor',preparing:'Hazırlanıyor',probing:'Video bilgileri',loading_model:'Model yükleniyor',analyzing_audio:'Ses analizi',transcribing:'Konuşma tanıma',word_timing:'Kelime zamanları',grouping:'Altyazı gruplama',downloading:'İndiriliyor',verifying:'Doğrulanıyor',rendering:'Video işleniyor',saving:'Kaydediliyor',aligning:'Metin eşleştirme',realigning:'Yeniden eşleştirme',checking_speech:'Konuşma kontrolü',completed:'Tamamlandı',failed:'Başarısız',interrupted:'Oturum kesildi' };
+const stages: Record<string,string> = { queued:'Sırada',starting:'Başlatılıyor',preparing:'Hazırlanıyor',probing:'Video bilgileri',loading_model:'Model yükleniyor',analyzing_audio:'Ses analizi',transcribing:'Konuşma tanıma',word_timing:'Kelime zamanları',grouping:'Altyazı gruplama',downloading:'İndiriliyor',verifying:'Doğrulanıyor',rendering:'Video işleniyor',retrying:'CPU ile yeniden deneniyor',saving:'Kaydediliyor',aligning:'Metin eşleştirme',realigning:'Yeniden eşleştirme',checking_speech:'Konuşma kontrolü',completed:'Tamamlandı',failed:'Başarısız',interrupted:'Oturum kesildi' };
 const icons = {success:'✓',error:'!',warning:'⚠',info:'i'};
 function ProgressBar({task}: {task: Task}) {
   const active = task.status === 'running' || task.status === 'queued';

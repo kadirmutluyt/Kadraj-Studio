@@ -8,6 +8,13 @@ function fixture(execute, storage) {
 }
 function memory() { let value=null; return {getItem:()=>value,setItem:(_,data)=>{value=data;}}; }
 
+test('successful CPU fallback produces one explicit warning and keeps verified output', async()=>{
+  const manager=fixture(async()=>({verified:true,path:'C:\\output.mp4',sizeBytes:123,encoder:'libx264',encoderFallback:true}));
+  await manager.run({action:'export',kind:'mp4'});
+  const state=manager.getSnapshot();assert.equal(state.tasks[0].status,'completed');assert.equal(state.tasks[0].output.path,'C:\\output.mp4');
+  assert.equal(state.notices.length,1);assert.equal(state.notices[0].kind,'warning');assert.match(state.notices[0].message,/CPU kullanıldı/);
+});
+
 test('only one operation runs; queued/running/completed transitions and one terminal notice', async () => {
   let resolve; let progress; let request; let calls=0;
   const manager=fixture((r,cb)=>{calls++;request=r;progress=cb;return new Promise(ok=>{resolve=ok;});});

@@ -63,6 +63,9 @@ def plan(sequence):
 
 
 def export_sequence(sequence, output, cues, raw, emit, effects=None, *, _segment_duration=None):
+    from engine.encoding import encoder, render_mp4
+    encoder(raw)
+    encoding_result = {}
     assets, clips, videos, duration = plan(sequence)
     target = Path(output).resolve()
     if _segment_duration is None and target.suffix.lower() != '.mp4': raise ValueError('MP4 seçin')
@@ -133,10 +136,14 @@ def export_sequence(sequence, output, cues, raw, emit, effects=None, *, _segment
         (work/'graph.txt').write_text(';'.join(graph),encoding='utf-8')
         staged = work/('segment.mkv' if _segment_duration is not None else 'output.mp4')
         encoding=['-preset','ultrafast','-crf','0','-c:a','pcm_s16le'] if _segment_duration is not None else ['-preset','fast','-crf','20','-c:a','aac','-b:a','192k','-movflags','+faststart']
-        ffmpeg([*args,'-filter_complex_threads','2','-filter_complex_script','graph.txt','-map','[picture]','-map','[audio]','-t',str(duration),'-c:v','libx264','-threads:v','2','-pix_fmt','yuv420p',*encoding,str(staged)],duration,emit,cwd=work)
+        command = [*args,'-filter_complex_threads','2','-filter_complex_script','graph.txt','-map','[picture]','-map','[audio]','-t',str(duration),'-c:v','libx264','-threads:v','2','-pix_fmt','yuv420p',*encoding,str(staged)]
+        if _segment_duration is not None:
+            ffmpeg(command,duration,emit,cwd=work)
+        else:
+            encoding_result = render_mp4(command,duration,emit,raw,ffmpeg,cwd=work)
         size = staged.stat().st_size if _segment_duration is not None else verify_output(staged,'mp4',{'duration':duration,'hasAudio':True})
         report(emit,'saving','Doğrulanan çıktı kaydediliyor')
         from engine.cancellation import check
         check()
         os.replace(staged,target)
-    return dict(path=str(target),sizeBytes=size,verified=True,kind='mp4')
+    return dict(path=str(target),sizeBytes=size,verified=True,kind='mp4',**encoding_result)

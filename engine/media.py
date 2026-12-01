@@ -99,6 +99,9 @@ def preview(path, cache, emit):
 
 
 def export(path, output, cues, raw, kind, emit, effects=None):
+    from engine.encoding import encoder, render_mp4
+    if kind == 'mp4': encoder(raw)
+    encoding_result = {}
     from engine.effects import validate_stack
     effects = validate_stack([] if effects is None else effects)
     report(emit, 'preparing', 'Dışa aktarma hazırlanıyor')
@@ -126,7 +129,7 @@ def export(path, output, cues, raw, kind, emit, effects=None):
             if 'Dialogue:' in captions:
                 (work/'captions.ass').write_text(captions, encoding='utf-8-sig')
                 graph += ',ass=captions.ass'
-            ffmpeg(['-i', meta['path'], '-map', '0:v:0', '-map', '0:a:0?', '-vf', graph, '-c:v', 'libx264', '-threads:v', '2', '-preset', 'fast', '-crf', '20', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', str(staged)], meta['duration'], emit, cwd=work)
+            encoding_result = render_mp4(['-i', meta['path'], '-map', '0:v:0', '-map', '0:a:0?', '-vf', graph, '-c:v', 'libx264', '-threads:v', '2', '-preset', 'fast', '-crf', '20', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', str(staged)], meta['duration'], emit, raw, ffmpeg, cwd=work)
         report(emit, 'verifying', 'Çıktı dosyası doğrulanıyor')
         size = verify_output(staged, kind, meta)
         report(emit, 'saving', 'Doğrulanan çıktı kaydediliyor')
@@ -135,7 +138,7 @@ def export(path, output, cues, raw, kind, emit, effects=None):
         os.replace(staged, target)
         if not target.is_file() or target.stat().st_size != size:
             raise RuntimeError('Kaydedilen çıktı dosyası doğrulanamadı')
-    return dict(path=str(target), sizeBytes=size, verified=True, kind=kind)
+    return dict(path=str(target), sizeBytes=size, verified=True, kind=kind, **encoding_result)
 
 
 def verify_output(path, kind, source):

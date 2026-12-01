@@ -32,6 +32,9 @@ class Progress:
         self.emit,self.offset,self.span,self.total,self.label=emit,offset,span,total,label
         self.last=0
     def stage(self,stage,message,progress=None,**metrics):
+        if stage=='retrying':
+            self.last=0
+            report(self.emit,stage,message,None)
         if stage=='rendering':
             self.last=max(self.last,progress or 0)
             report(self.emit,'rendering',self.label+' · '+message,(self.offset+self.span*self.last)/self.total,**metrics)
@@ -39,6 +42,7 @@ class Progress:
 
 
 def export_segmented(sequence,target,cues,raw,emit,effects,duration):
+    from engine.encoding import render_mp4
     from engine.sequence_export import export_sequence
     from engine.effects import filters
     from engine.subtitles import ass,settings
@@ -70,7 +74,7 @@ def export_segmented(sequence,target,cues,raw,emit,effects,duration):
             (work/'captions.ass').write_text(text,encoding='utf-8-sig');post.append('ass=captions.ass')
         (work/'final.txt').write_text('[0:v]'+','.join(post or ['null'])+'[v]',encoding='utf-8')
         staged=work/'output.mp4'
-        ffmpeg(['-f','concat','-safe','1','-i','parts.txt','-filter_complex_threads','2','-filter_complex_script','final.txt','-map','[v]','-map','0:a','-af','aresample=48000:async=1:first_pts=0','-t',str(duration),'-c:v','libx264','-threads:v','2','-preset','fast','-crf','20','-pix_fmt','yuv420p','-c:a','aac','-b:a','192k','-movflags','+faststart',str(staged)],duration,Progress(emit,duration,duration,duration*2,'Son kompozisyon'),cwd=work)
+        encoding_result = render_mp4(['-f','concat','-safe','1','-i','parts.txt','-filter_complex_threads','2','-filter_complex_script','final.txt','-map','[v]','-map','0:a','-af','aresample=48000:async=1:first_pts=0','-t',str(duration),'-c:v','libx264','-threads:v','2','-preset','fast','-crf','20','-pix_fmt','yuv420p','-c:a','aac','-b:a','192k','-movflags','+faststart',str(staged)],duration,Progress(emit,duration,duration,duration*2,'Son kompozisyon'),raw,ffmpeg,cwd=work)
         check();size=verify_output(staged,'mp4',dict(duration=duration,hasAudio=True));check()
         report(emit,'saving','Doğrulanan çıktı kaydediliyor');os.replace(staged,target)
-    return dict(path=str(target),sizeBytes=size,verified=True,kind='mp4')
+    return dict(path=str(target),sizeBytes=size,verified=True,kind='mp4',**encoding_result)

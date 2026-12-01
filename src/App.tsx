@@ -10,7 +10,7 @@ import {MediaLibrary} from './editor/MediaLibrary';
 import {mediaCues,isMediaId} from './editor/mediaEditing';
 import {emptySequence,legacySequence,addAsset,supportsLegacyPlayback,type Asset} from './editor/sequence';
 import {SubtitleTimeline} from './editor/SubtitleTimeline';
-import {ExportDialog} from './editor/ExportDialog';
+import {ExportDialog,type ExportEncoder} from './editor/ExportDialog';
 import {auditDocument} from './subtitles/timing';
 import { type CSSProperties, useEffect, useMemo, useCallback, useRef, useState, useSyncExternalStore } from 'react';
 import { invoke, convertFileSrc, isTauri } from '@tauri-apps/api/core';
@@ -44,6 +44,7 @@ import { Splitter } from './editor/Splitter';
 const time = (v: number) => `${Math.floor(v / 60).toString().padStart(2, '0')}:${(v % 60).toFixed(2).padStart(5, '0')}`;
 
 export default function App() {
+  const [exportEncoder,setExportEncoder]=useState<ExportEncoder>('cpu');
   const [tab, setTab] = useState<'media' | 'captions' | 'effects'>('media');
   const [effects, setEffects] = useState<Effect[]>([]);
   const [quality,setQuality]=useState<PreviewQuality>('balanced');
@@ -218,7 +219,7 @@ export default function App() {
     const ctx=document.createElement('canvas').getContext('2d');
     if(document.fonts)await document.fonts.ready;
     const rendered=timing.valid.map(c=>({...c,layout:ctx?layoutSubtitle(ctx,c.text,validStyle({...baseStyle,...c.style})):undefined}));
-    await task({ action: 'export', path: media?.path, ...(multi?{sequence}:{}), output, cues:rendered, settings: {...preset,subtitleStyle:baseStyle}, kind, effects });
+    await task({ action: 'export', path: media?.path, ...(multi?{sequence}:{}), output, cues:rendered, settings: {...preset,subtitleStyle:baseStyle,encoder:exportEncoder}, kind, effects });
   }
   const liveSettings=useMemo(()=>({effects,quality,fit:preset.fit}),[effects,quality,preset.fit]);
   function changeEffects(next:Effect[]) { setEffects(next); }
@@ -317,7 +318,7 @@ export default function App() {
       {!!doc.importWarnings?.length&&<details className="alignment-notice"><summary>⚠ {doc.importWarnings.length} kelime zamanlaması kontrol gerektiriyor</summary>{doc.importWarnings.slice(0,100).map((w,i)=><p key={i}>{w}</p>)}</details>}
       <SubtitleTimeline revealClip={revealClip} audioInfo={{...audioInfo,...(media?{[media.path]:media.hasAudio}:{})}} document={timelineDraft??editDoc} duration={duration} position={position} playing={playing} selected={selectedId} disabled={engineBusy} onSelect={selectCue} onSeek={seekTime} onGesture={timelineGesture} onPreview={setTimelineDraft} onCommit={next=>commit(next)} onError={message=>tasks.notify('warning',message)}/>
     </section>
-    {exportOpen&&(media||multi)&&<ExportDialog media={multi?{fps:30}:media!} sequenceClips={multi?sequence.clips.length:undefined} sequenceError={multi?exportIssue(sequence):undefined} fit={preset.fit} busy={busy} onFit={fit=>setPreset(p=>({...p,fit}))} onClose={()=>setExportOpen(false)} onExport={()=>{setExportOpen(false);void safely(()=>exportFile('mp4'));}}/>}
+    {exportOpen&&(media||multi)&&<ExportDialog encoder={exportEncoder} onEncoder={setExportEncoder} media={multi?{fps:30}:media!} sequenceClips={multi?sequence.clips.length:undefined} sequenceError={multi?exportIssue(sequence):undefined} fit={preset.fit} busy={busy} onFit={fit=>setPreset(p=>({...p,fit}))} onClose={()=>setExportOpen(false)} onExport={()=>{setExportOpen(false);void safely(()=>exportFile('mp4'));}}/>}
     <TaskCenter/>
   </main>;
 }

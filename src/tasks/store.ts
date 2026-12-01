@@ -124,9 +124,10 @@ export class TaskManager {
       }
       if (request.action === 'export' && (data.verified !== true || !output.path || !output.sizeBytes)) throw {code:'unverified_output',summary:'Çıktı dosyası doğrulanamadı.',detail:'Motor doğrulanmış dosya konumu ve boyutu döndürmedi.'};
       if (request.action === 'download' && data.verified !== true) throw {code:'unverified_model',summary:'Model doğrulanamadı.',detail:'Model yükleme doğrulaması tamamlanmadı.'};
-      const warning = data.status === 'needs_review' || (['transcribe','align'].includes(request.action) && output.cueCount === 0);
+      const encoderFallback=request.action==='export'&&data.encoderFallback===true;
+      const warning = encoderFallback || data.status === 'needs_review' || (['transcribe','align'].includes(request.action) && output.cueCount === 0);
       const message = alignmentSummary ?? (request.action === 'download' ? `${task.name} ${data.alreadyPresent ? 'zaten yüklü; doğrulandı.' : 'başarıyla indirildi ve doğrulandı.'}`
-        : request.action === 'export' ? `${request.kind === 'mp4' ? 'Video' : String(request.kind).toUpperCase()} başarıyla dışa aktarıldı.`
+        : request.action === 'export' ? `${request.kind === 'mp4' ? 'Video' : String(request.kind).toUpperCase()} başarıyla dışa aktarıldı.${encoderFallback?' NVIDIA kodlayıcı kullanılamadı; CPU kullanıldı.':''}`
         : output.cueCount !== undefined ? `${output.cueCount} altyazı bloğu oluşturuldu.${warning ? ' Altyazıların yanındaki uyarıları inceleyebilirsiniz.' : ''}`
         : `${task.name} tamamlandı.`);
       this.update(id,{status:'completed',endedAt:this.now(),progress:1,stage:'completed',message,output},true);

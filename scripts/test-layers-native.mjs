@@ -54,10 +54,12 @@ try{
  c.sequence.assets.find(a=>a.kind==='image').path=resolve('test-output/layer-export/alpha.webp');
  const pathsToGrant=c.sequence.assets.map(a=>a.path);
  await evaluate('window.nativeGrant('+JSON.stringify(pathsToGrant)+')');
- const request={action:'export',kind:'mp4',taskId:'native-layer-export',sequence:c.sequence,cues:c.cues,settings:{fit:c.fit,subtitleStyle:c.style},effects:c.effects,output:resolve('test-output/layer-export/native.mp4')};
+ const encoder=process.env.KADRAJ_TEST_ENCODER??'cpu';
+ const request={action:'export',kind:'mp4',taskId:'native-layer-export',sequence:c.sequence,cues:c.cues,settings:{fit:c.fit,subtitleStyle:c.style,encoder},effects:c.effects,output:resolve('test-output/layer-export/native.mp4')};
  const exported=await evaluate('window.nativeLayerExport('+JSON.stringify(request)+')');
  if(exported.result.exceptionDetails)throw Error(JSON.stringify(exported));
  const data=exported.result.result.value;if(!data.result.verified||!data.events.some(e=>e.stage==='rendering'))throw Error('Missing verification/progress');
+ if(encoder==='nvenc'&&data.result.encoder!=='h264_nvenc')throw Error('Native NVENC test unexpectedly fell back to CPU');
  c.frame=resolve('test-output/layer-export/native.png');
  const frame=spawnSync('ffmpeg',['-v','error','-y','-ss',String(c.time),'-i',request.output,'-frames:v','1','-vf','scale=270:480',c.frame],{windowsHide:true});if(frame.status)throw Error(String(frame.stderr));
  await evaluate('window.nativeGrant('+JSON.stringify([c.frame])+')');
